@@ -8,14 +8,19 @@ data class WeatherResponse(
 
 data class WeatherData(
     val address: String?,
-    val latitude: Double?,
-    val longitude: Double?,
+    val province : String?,
+    val city : String?,
+    val adcode : String?,
     val temperature: Double?,
+    val humidity : Double?,
     val windspeed: Double?,
-    val winddirection: Double?,
+    val winddirection: String?,
+    val weather: String?,
     val weathercode: Int?,
     val time: String?,
-    val hourly: HourlyWeather?
+    val source:String?,
+    val latitude: Double?,
+    val longitude: Double?,
 )
 
 data class HourlyWeather(

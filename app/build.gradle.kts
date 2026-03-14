@@ -17,6 +17,10 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        // 高德地图Key支持从 local.properties 注入：AMAP_API_KEY=你的Key
+        manifestPlaceholders["AMAP_API_KEY"] =
+            (project.findProperty("AMAP_API_KEY") as String?) ?: "YOUR_AMAP_API_KEY_HERE"
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

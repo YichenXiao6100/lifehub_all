@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -27,9 +28,12 @@ import com.example.lifehub.data.WeatherData
 import com.example.lifehub.network.RetrofitClient
 import com.example.lifehub.navigation.Screen
 import com.example.lifehub.ui.components.AMapComposeView
+import com.example.lifehub.ui.components.MapRenderDebug
 import com.example.lifehub.ui.components.PlanBSection
 import com.example.lifehub.ui.components.RouteOverlay
+import com.example.lifehub.ui.components.routesToAllWaypointMarkers
 import com.example.lifehub.ui.components.routesToPolylines
+import com.example.lifehub.ui.components.routesToWaypointMarkers
 import com.example.lifehub.ui.components.POISection
 import com.example.lifehub.ui.components.generateExercisePOIs
 import com.example.lifehub.ui.components.poisToMarkers
@@ -38,6 +42,7 @@ import com.example.lifehub.viewmodel.PlanBState
 import com.example.lifehub.viewmodel.RoutesState
 import com.example.lifehub.viewmodel.TripViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -56,14 +61,14 @@ fun TripDetailPage(
 
         val tripDetailState by tripViewModel.tripDetailState.collectAsState()
         var weatherData by remember { mutableStateOf<WeatherData?>(null) }
-        
+
         // Phase 24: 收集路径状态
         val routesState by tripViewModel.routesState.collectAsState()
         val selectedRouteIndex by tripViewModel.selectedRouteIndex.collectAsState()
-        
+
         // Phase 33: Plan B 状态
         val planBState by tripViewModel.planBState.collectAsState()
-        
+
         // Phase 24: 是否显示地图
         var showMapView by remember { mutableStateOf(false) }
 
@@ -130,7 +135,13 @@ fun TripDetailPage(
                                         )
                                         TripDetailHeader(
                                                 title = tripPlan.title,
-                                                onBackClick = { navController.popBackStack() },
+                                                onBackClick = {
+                                                        coroutineScope.launch {
+                                                                showMapView = false
+                                                                delay(120)
+                                                                navController.popBackStack()
+                                                        }
+                                                },
                                                 onDownloadClick = {
                                                         // Phase 47: 导航到离线包管理页面
                                                         navController.navigate(
@@ -153,18 +164,26 @@ fun TripDetailPage(
                                         ) {
                                                 // 天气卡片（暂时使用模拟数据，后续可以集成天气API）
                                                 item {
-                                                        WeatherCard(
-                                                                temperature =
-                                                                        (weatherData?.temperature
-                                                                                ?.toString()
-                                                                                ?: "--"),
-                                                                weather =
-                                                                        weatherLabelFromCode(
+                                                        val temperatureText =
+                                                                weatherData?.temperature?.let {
+                                                                        String.format("%.1f", it)
+                                                                } ?: "--"
+                                                        val weatherText =
+                                                                weatherData?.weather
+                                                                        ?: weatherLabelFromCode(
                                                                                 weatherData
                                                                                         ?.weathercode
-                                                                        ),
+                                                                        )
+                                                        val humidityText =
+                                                                weatherData?.humidity?.let {
+                                                                        "${it.toInt()}%"
+                                                                } ?: "--"
+                                                        WeatherCard(
+                                                                temperature =
+                                                                        temperatureText,
+                                                                weather = weatherText,
                                                                 humidity =
-                                                                        65, // Open-Meteo当前响应未提供湿度，此处保持占位
+                                                                        humidityText,
                                                                 wind =
                                                                         windLabel(
                                                                                 weatherData
@@ -190,42 +209,52 @@ fun TripDetailPage(
                                                 }
 
                                                 // Phase 24: 地图和路线展示区域
-                                                item {
-                                                        RouteMapSection(
-                                                                showMapView = showMapView,
-                                                                onToggleMap = { showMapView = !showMapView },
-                                                                routesState = routesState,
-                                                                selectedRouteIndex = selectedRouteIndex,
-                                                                onRouteSelected = { tripViewModel.selectRoute(it) },
-                                                                onGenerateRoutes = {
-                                                                        // 使用天气数据中的坐标（基于计划目的地解析），若无则使用默认位置
-                                                                        val lat = weatherData?.latitude ?: 39.9042
-                                                                        val lng = weatherData?.longitude ?: 116.4074
-                                                                        // 从行程节点提取目标热量和总时长
-                                                                        val totalCalories = tripPlan.items.sumOf { (it.cost ?: 0.0) }.coerceAtLeast(300.0)
-                                                                        val totalMinutes = tripPlan.items.sumOf { it.duration ?: 0 }.coerceAtLeast(60)
-                                                                        val mainType = tripPlan.items.firstOrNull()?.placeType ?: "walking"
-                                                                        tripViewModel.generateRoutes(
-                                                                                startLat = lat,
-                                                                                startLng = lng,
-                                                                                targetCalories = totalCalories,
-                                                                                maxTimeMinutes = totalMinutes,
-                                                                                exerciseType = mainType,
-                                                                                weightKg = 70.0
-                                                                        )
-                                                                }
-                                                        )
-                                                }
 
                                                 // Phase 58: 运动POI展示
+//                                                item {
+//                                                        val poiLat = weatherData?.latitude ?: 39.9042
+//                                                        val poiLng = weatherData?.longitude ?: 116.4074
+//                                                        val exercisePOIs = remember(poiLat, poiLng) {
+//                                                                generateExercisePOIs(poiLat, poiLng)
+//                                                        }
+//                                                        POISection(pois = exercisePOIs)
+//                                                }
+
+                                                items(days) { dayData ->
+                                                DaySection(dayData = dayData)
+                                            }
+
                                                 item {
-                                                        val poiLat = weatherData?.latitude ?: 39.9042
-                                                        val poiLng = weatherData?.longitude ?: 116.4074
-                                                        val exercisePOIs = remember(poiLat, poiLng) {
-                                                                generateExercisePOIs(poiLat, poiLng)
-                                                        }
-                                                        POISection(pois = exercisePOIs)
-                                                }
+                                                RouteMapSection(
+                                                    showMapView = showMapView,
+                                                    onToggleMap = { showMapView = !showMapView },
+                                                    routesState = routesState,
+                                                    selectedRouteIndex = selectedRouteIndex,
+                                                    onRouteSelected = { tripViewModel.selectRoute(it) },
+                                                    onGenerateRoutes = { forceRegenerate ->
+                                                        val planId = tripId.toIntOrNull()
+                                                        // 无planId时给后端兜底坐标；有planId时也一并传入供服务端回退使用
+                                                        val fallbackLat = weatherData?.latitude ?: 39.9042
+                                                        val fallbackLng = weatherData?.longitude ?: 116.4074
+                                                        val explicitCalories =
+                                                            tripPlan.items.sumOf { it.cost ?: 0.0 }.takeIf { it > 0.0 }
+                                                        val explicitMaxMinutes =
+                                                            tripPlan.items.sumOf { it.duration ?: 0 }.takeIf { it > 0 } ?: 60
+                                                        val preferredExerciseType = inferPreferredExerciseType(tripPlan.items)
+
+                                                        tripViewModel.generateRoutes(
+                                                            planId = planId,
+                                                            forceRegenerate = forceRegenerate,
+                                                            startLat = fallbackLat,
+                                                            startLng = fallbackLng,
+                                                            targetCalories = explicitCalories,
+                                                            maxTimeMinutes = explicitMaxMinutes,
+                                                            exerciseType = preferredExerciseType,
+                                                            weightKg = null
+                                                        )
+                                                    }
+                                                )
+                                            }
 
                                                 // Phase 27: 开始运动按钮
                                                 item {
@@ -243,9 +272,6 @@ fun TripDetailPage(
                                                 }
 
                                                 // 行程时间轴
-                                                items(days) { dayData ->
-                                                        DaySection(dayData = dayData)
-                                                }
                                         }
                                 }
                         }
@@ -517,7 +543,7 @@ private fun TripDetailHeader(
 private fun WeatherCard(
         temperature: String,
         weather: String,
-        humidity: Int,
+        humidity: String,
         wind: String,
         destination: String = "目的地"
 ) {
@@ -582,7 +608,7 @@ private fun WeatherCard(
 
                                 Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                                text = "湿度 $humidity%",
+                                                text = "湿度 $humidity",
                                                 fontSize = 10.sp,
                                                 color = Color.White.copy(alpha = 0.8f)
                                         )
@@ -616,10 +642,24 @@ private fun weatherLabelFromCode(code: Int?): String {
         }
 }
 
-private fun windLabel(speed: Double?, direction: Double?): String {
+private fun windLabel(speed: Double?, direction: String?): String {
         val s = speed?.let { String.format("%.1f m/s", it) } ?: "--"
-        val d = direction?.let { String.format("%.0f°", it) } ?: "--"
+        val d = direction ?: "--"
         return "风速 $s 风向 $d"
+}
+
+private fun inferPreferredExerciseType(items: List<com.example.lifehub.data.TripItem>): String? {
+        val normalizedTypes = items.mapNotNull { normalizeExerciseType(it.placeType) }
+        if (normalizedTypes.isEmpty()) return null
+        return normalizedTypes.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+}
+
+private fun normalizeExerciseType(placeType: String?): String? {
+        return when (placeType?.lowercase()) {
+                "walking", "running", "cycling", "jogging", "hiking" -> placeType.lowercase()
+                "park", "outdoor", "attraction", "transport" -> "walking"
+                else -> null
+        }
 }
 
 @Composable
@@ -899,7 +939,7 @@ private fun RouteMapSection(
         routesState: RoutesState,
         selectedRouteIndex: Int,
         onRouteSelected: (Int) -> Unit,
-        onGenerateRoutes: () -> Unit
+        onGenerateRoutes: (Boolean) -> Unit
 ) {
         Card(
                 modifier = Modifier
@@ -943,31 +983,35 @@ private fun RouteMapSection(
                                                 color = TextPrimary
                                         )
                                 }
-                                
+
                                 Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                         // 生成路线按钮
-                                        if (routesState is RoutesState.Idle || routesState is RoutesState.Error) {
+                                        if (routesState !is RoutesState.Loading) {
                                                 TextButton(
-                                                        onClick = onGenerateRoutes,
+                                                        onClick = { onGenerateRoutes(routesState is RoutesState.Success) },
                                                         colors = ButtonDefaults.textButtonColors(
                                                                 contentColor = ForestGreen
                                                         )
                                                 ) {
                                                         Icon(
-                                                                imageVector = Icons.Default.Route,
+                                                                imageVector = if (routesState is RoutesState.Success) {
+                                                                        Icons.Default.Refresh
+                                                                } else {
+                                                                        Icons.Default.Route
+                                                                },
                                                                 contentDescription = null,
                                                                 modifier = Modifier.size(16.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(4.dp))
                                                         Text(
-                                                                text = "生成路线",
+                                                                text = if (routesState is RoutesState.Success) "重新生成" else "生成路线",
                                                                 fontSize = 13.sp
                                                         )
                                                 }
                                         }
-                                        
+
                                         // 展开/收起地图按钮
                                         IconButton(
                                                 onClick = onToggleMap,
@@ -977,9 +1021,9 @@ private fun RouteMapSection(
                                                         .background(ForestGreenLight.copy(alpha = 0.2f))
                                         ) {
                                                 Icon(
-                                                        imageVector = if (showMapView) 
-                                                                Icons.Default.ExpandLess 
-                                                        else 
+                                                        imageVector = if (showMapView)
+                                                                Icons.Default.ExpandLess
+                                                        else
                                                                 Icons.Default.ExpandMore,
                                                         contentDescription = if (showMapView) "收起地图" else "展开地图",
                                                         tint = ForestGreen,
@@ -988,7 +1032,7 @@ private fun RouteMapSection(
                                         }
                                 }
                         }
-                        
+
                         // 路线状态内容
                         when (routesState) {
                                 is RoutesState.Loading -> {
@@ -1014,28 +1058,104 @@ private fun RouteMapSection(
                                                 }
                                         }
                                 }
-                                
+
                                 is RoutesState.Success -> {
                                         val routes = routesState.data.routes
-                                        
+                                        val selectedRoute = routes.getOrNull(selectedRouteIndex)
+                                        val selectedWaypointCount = selectedRoute?.waypoints?.size ?: 0
+                                        val selectedValidWaypointCount =
+                                                selectedRoute?.waypoints?.count {
+                                                        it.lat in -90.0..90.0 && it.lng in -180.0..180.0 &&
+                                                                !it.lat.isNaN() && !it.lng.isNaN() &&
+                                                                !it.lat.isInfinite() && !it.lng.isInfinite()
+                                                } ?: 0
+                                        val selectedPolylineCount =
+                                                routesToPolylines(routes, selectedRouteIndex)
+                                                        .firstOrNull()
+                                                        ?.points
+                                                        ?.size ?: 0
+                                        var mapDebugInfo by remember { mutableStateOf<MapRenderDebug?>(null) }
+                                        Text(
+                                                text = if (routesState.data.cacheHit) "已命中缓存路线" else "已生成最新路线",
+                                                fontSize = 12.sp,
+                                                color = TextSecondary
+                                        )
+                                        Text(
+                                                text = "调试: 路线${selectedRouteIndex + 1} 原始点${selectedWaypointCount} 有效点${selectedValidWaypointCount} 渲染点${selectedPolylineCount}",
+                                                fontSize = 11.sp,
+                                                color = TextTertiary
+                                        )
+                                        val routeFirstWp = selectedRoute?.waypoints?.firstOrNull()
+                                        val routeLastWp = selectedRoute?.waypoints?.lastOrNull()
+                                        val firstWpStr = if (routeFirstWp != null) {
+                                                "${String.format("%.6f", routeFirstWp.lat)},${String.format("%.6f", routeFirstWp.lng)}"
+                                        } else "-"
+                                        val lastWpStr = if (routeLastWp != null) {
+                                                "${String.format("%.6f", routeLastWp.lat)},${String.format("%.6f", routeLastWp.lng)}"
+                                        } else "-"
+                                        Text(
+                                                text = "后端点: 首${firstWpStr} 末${lastWpStr}",
+                                                fontSize = 11.sp,
+                                                color = TextTertiary
+                                        )
+                                        mapDebugInfo?.let { info ->
+                                                val first = info.firstPoint
+                                                val last = info.lastPoint
+                                                val firstStr = if (first != null) "${String.format("%.6f", first.latitude)},${String.format("%.6f", first.longitude)}" else "-"
+                                                val lastStr = if (last != null) "${String.format("%.6f", last.latitude)},${String.format("%.6f", last.longitude)}" else "-"
+                                                Text(
+                                                        text = "地图: 首${firstStr} 末${lastStr}",
+                                                        fontSize = 11.sp,
+                                                        color = TextTertiary
+                                                )
+                                                Text(
+                                                        text = "地图: 后端点${info.backendRawPoints} 有效点${info.backendValidPoints} addPolyline=${info.backendDrawnPolylines} 兜底点${info.fallbackPoints} 使用兜底=${info.usingFallback}",
+                                                        fontSize = 11.sp,
+                                                        color = TextTertiary
+                                                )
+                                                val bboxStr = if (
+                                                        info.minLatitude != null &&
+                                                        info.maxLatitude != null &&
+                                                        info.minLongitude != null &&
+                                                        info.maxLongitude != null
+                                                ) {
+                                                        "bbox(${String.format("%.6f", info.minLatitude)}~${String.format("%.6f", info.maxLatitude)}, ${String.format("%.6f", info.minLongitude)}~${String.format("%.6f", info.maxLongitude)})"
+                                                } else {
+                                                        "bbox(-)"
+                                                }
+                                                Text(
+                                                        text = "地图: ${bboxStr} 跨度=${String.format("%.1f", info.spreadMeters)}m",
+                                                        fontSize = 11.sp,
+                                                        color = TextTertiary
+                                                )
+                                        }
+
                                         // 地图视图（可展开/收起）
-                                        if (showMapView && routes.isNotEmpty()) {
+                                        // 收起时仅隐藏，不销毁MapView，避免部分设备在销毁阶段闪退。
+                                        if (routes.isNotEmpty()) {
                                                 Box(
                                                         modifier = Modifier
                                                                 .fillMaxWidth()
-                                                                .height(200.dp)
+                                                                .height(if (showMapView) 200.dp else 1.dp)
+                                                                .alpha(if (showMapView) 1f else 0f)
                                                                 .clip(RoundedCornerShape(12.dp))
                                                 ) {
                                                         // 获取起点坐标
                                                         val startPoint = routesState.data.startPoint
                                                         val polylines = routesToPolylines(routes, selectedRouteIndex)
-                                                        
-                                                        // Phase 58: 生成POI标记点并叠加到地图
-                                                        val exercisePOIs = remember(startPoint.lat, startPoint.lng) {
-                                                                generateExercisePOIs(startPoint.lat, startPoint.lng)
-                                                        }
-                                                        val poiMarkers = remember(exercisePOIs) {
-                                                                poisToMarkers(exercisePOIs)
+                                                        val startEndMarkers = routesToWaypointMarkers(
+                                                                routes = routes,
+                                                                selectedIndex = selectedRouteIndex,
+                                                                fallbackStartPoint = startPoint
+                                                        )
+                                                        val allWaypointMarkers = routesToAllWaypointMarkers(
+                                                                routes = routes,
+                                                                selectedIndex = selectedRouteIndex
+                                                        )
+                                                        val routeMarkers = if (allWaypointMarkers.isNotEmpty()) {
+                                                                allWaypointMarkers
+                                                        } else {
+                                                                startEndMarkers
                                                         }
 
                                                         AMapComposeView(
@@ -1043,13 +1163,14 @@ private fun RouteMapSection(
                                                                 initialLatitude = startPoint.lat,
                                                                 initialLongitude = startPoint.lng,
                                                                 initialZoom = 15f,
-                                                                showLocation = true,
+                                                                showLocation = false,
                                                                 polylines = polylines,
-                                                                markers = poiMarkers
+                                                                markers = routeMarkers,
+                                                                onDebugInfo = { mapDebugInfo = it }
                                                         )
                                                 }
                                         }
-                                        
+
                                         // 路线选择和信息展示
                                         RouteOverlay(
                                                 routes = routes,
@@ -1057,7 +1178,7 @@ private fun RouteMapSection(
                                                 onRouteSelected = onRouteSelected
                                         )
                                 }
-                                
+
                                 is RoutesState.Error -> {
                                         Row(
                                                 modifier = Modifier
@@ -1079,7 +1200,7 @@ private fun RouteMapSection(
                                                 )
                                         }
                                 }
-                                
+
                                 is RoutesState.Idle -> {
                                         // 空闲状态提示
                                         Row(

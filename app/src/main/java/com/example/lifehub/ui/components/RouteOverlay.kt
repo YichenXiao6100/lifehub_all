@@ -30,7 +30,7 @@ import com.example.lifehub.ui.theme.*
 
 /**
  * Phase 24: 运动路线叠加层组件
- * 
+ *
  * 在地图上展示帕累托最优路线信息，支持：
  * - 显示多条路线信息卡片
  * - 路线切换选择
@@ -42,7 +42,7 @@ object RouteColors {
     val GreenRoute = Color(0xFF4CAF50)   // 绿色 - 最佳绿化
     val BlueRoute = Color(0xFF2196F3)    // 蓝色 - 最短时间
     val OrangeRoute = Color(0xFFFF9800)  // 橙色 - 最大消耗
-    
+
     /** 获取路线颜色（按索引） */
     fun getRouteColor(index: Int): Color {
         return when (index % 3) {
@@ -52,7 +52,7 @@ object RouteColors {
             else -> BlueRoute
         }
     }
-    
+
     /** 获取Android颜色值（用于地图绘制） */
     fun getAndroidColor(index: Int): Int {
         return when (index % 3) {
@@ -66,7 +66,7 @@ object RouteColors {
 
 /**
  * 路线叠加层 - 主组件
- * 
+ *
  * @param routes 帕累托最优路线列表
  * @param selectedIndex 当前选中的路线索引
  * @param onRouteSelected 路线选择回调
@@ -83,7 +83,7 @@ fun RouteOverlay(
         EmptyRoutesHint(modifier)
         return
     }
-    
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -98,7 +98,7 @@ fun RouteOverlay(
                 onRouteSelected = onRouteSelected
             )
         }
-        
+
         // 当前选中路线的详情卡片
         val selectedRoute = routes.getOrNull(selectedIndex)
         selectedRoute?.let { route ->
@@ -156,7 +156,7 @@ private fun RouteSelectorChip(
         targetValue = if (isSelected) Color.White else routeColor,
         label = "chipContentColor"
     )
-    
+
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
@@ -202,7 +202,7 @@ fun RouteInfoCard(
     modifier: Modifier = Modifier
 ) {
     val routeColor = RouteColors.getRouteColor(routeIndex)
-    
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -245,7 +245,7 @@ fun RouteInfoCard(
                         color = TextPrimary
                     )
                 }
-                
+
                 // 运动类型标签
                 route.exerciseType?.let { type ->
                     Surface(
@@ -262,7 +262,7 @@ fun RouteInfoCard(
                     }
                 }
             }
-            
+
             // 信息指标网格
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -293,7 +293,7 @@ fun RouteInfoCard(
                     color = TextSecondary
                 )
             }
-            
+
             // 强度指示器（如果有）
             route.intensity?.let { intensity ->
                 IntensityIndicator(intensity = intensity, color = routeColor)
@@ -365,7 +365,7 @@ private fun IntensityIndicator(
                 color = color
             )
         }
-        
+
         // 进度条
         LinearProgressIndicator(
             progress = { intensity.toFloat() },
@@ -463,12 +463,186 @@ private fun getIntensityLabel(intensity: Double): String {
  * 将路径点列表转换为地图可用的LatLngPoint列表
  */
 fun waypointsToLatLngPoints(waypoints: List<RouteWaypoint>): List<LatLngPoint> {
-    return waypoints.map { wp ->
+    val sorted = waypoints.sortedBy { it.order }
+    if (sorted.isEmpty()) return emptyList()
+
+    val deduplicated = mutableListOf<RouteWaypoint>()
+    var lastLat: Double? = null
+    var lastLng: Double? = null
+
+    sorted.forEach { wp ->
+        val isSameAsLast =
+            lastLat != null &&
+                lastLng != null &&
+                kotlin.math.abs(wp.lat - lastLat!!) < 1e-6 &&
+                kotlin.math.abs(wp.lng - lastLng!!) < 1e-6
+        if (!isSameAsLast) {
+            deduplicated.add(wp)
+            lastLat = wp.lat
+            lastLng = wp.lng
+        }
+    }
+
+    return deduplicated.map { wp ->
         LatLngPoint(
             latitude = wp.lat,
             longitude = wp.lng
         )
     }
+}
+
+private fun isValidCoordinate(lat: Double, lng: Double): Boolean {
+    if (lat.isNaN() || lng.isNaN()) return false
+    if (lat.isInfinite() || lng.isInfinite()) return false
+    return lat in -90.0..90.0 && lng in -180.0..180.0
+}
+
+/** 计算两点间的平方距离（用于快速比较，避免平方根计算） */
+private fun squaredDistance(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+    val dLat = lat2 - lat1
+    val dLng = lng2 - lng1
+    return dLat * dLat + dLng * dLng
+}
+
+/**
+ * Ramer-Douglas-Peucker 线简化算法
+ * 用于减少冗余的相邻点，保留关键转向点
+ *
+ * @param points 原始点列表
+ * @param tolerance 容差（单位：度）。推荐值 0.0001 度（约 11 米）
+ */
+private fun simplifyPolyline(
+    points: List<LatLngPoint>,
+    tolerance: Double = 0.0001
+): List<LatLngPoint> {
+    if (points.size <= 2) return points
+
+    val dmax = DoubleArray(points.size)
+    var index = 0
+
+    for (i in 1 until points.size - 1) {
+        val d = perpendicularDistance(points[i], points[0], points[points.size - 1])
+        if (d > dmax[index]) {
+            index = i
+            dmax[i] = d
+        }
+    }
+
+    return if (dmax[index] > tolerance) {
+        val r1 = simplifyPolyline(points.subList(0, index + 1), tolerance)
+        val r2 = simplifyPolyline(points.subList(index, points.size), tolerance)
+        (r1.dropLast(1) + r2)
+    } else {
+        listOf(points[0], points[points.size - 1])
+    }
+}
+
+/**
+ * 计算点到线段的垂直距离
+ */
+private fun perpendicularDistance(
+    point: LatLngPoint,
+    lineStart: LatLngPoint,
+    lineEnd: LatLngPoint
+): Double {
+    val px = point.latitude
+    val py = point.longitude
+    val x1 = lineStart.latitude
+    val y1 = lineStart.longitude
+    val x2 = lineEnd.latitude
+    val y2 = lineEnd.longitude
+
+    if (x1 == x2 && y1 == y2) {
+        return Math.sqrt((px - x1) * (px - x1) + (py - y1) * (py - y1))
+    }
+
+    val numerator = Math.abs((y2 - y1) * px - (x2 - x1) * py + x2 * y1 - y2 * x1)
+    val denominator = Math.sqrt((y2 - y1) * (y2 - y1) + (x2 - x1) * (x2 - x1))
+    return numerator / denominator
+}
+
+/**
+ * 将当前选中路线的地点转换为地图标记点
+ */
+fun routesToWaypointMarkers(
+    routes: List<ParetoRoute>,
+    selectedIndex: Int,
+    fallbackStartPoint: RouteWaypoint? = null
+): List<MarkerData> {
+    val preferredIndices = buildList {
+        if (selectedIndex in routes.indices) add(selectedIndex)
+        routes.indices.filter { it != selectedIndex }.forEach { add(it) }
+    }
+
+    val routePair = preferredIndices
+        .mapNotNull { idx -> routes.getOrNull(idx)?.let { idx to it } }
+        .firstOrNull { (_, route) -> route.waypoints.isNotEmpty() }
+
+    if (routePair == null) {
+        return fallbackStartPoint?.let {
+            listOf(
+                MarkerData(
+                    latitude = it.lat,
+                    longitude = it.lng,
+                    title = "起点",
+                    snippet = "路线起点"
+                )
+            )
+        } ?: emptyList()
+    }
+
+    val (_, route) = routePair
+    val orderedWaypoints = route.waypoints.sortedBy { it.order }
+    val uniqueWaypoints = orderedWaypoints
+        .filter { wp -> isValidCoordinate(wp.lat, wp.lng) }
+        .distinctBy { wp -> "${String.format("%.6f", wp.lat)},${String.format("%.6f", wp.lng)}" }
+
+    if (orderedWaypoints.isEmpty()) {
+        return fallbackStartPoint?.let {
+            listOf(
+                MarkerData(
+                    latitude = it.lat,
+                    longitude = it.lng,
+                    title = "起点",
+                    snippet = "路线起点"
+                )
+            )
+        } ?: emptyList()
+    }
+
+    val start = orderedWaypoints.firstOrNull { it.type.equals("start", ignoreCase = true) }
+        ?: uniqueWaypoints.firstOrNull()
+        ?: orderedWaypoints.first()
+    val endCandidate = orderedWaypoints.lastOrNull { it.type.equals("end", ignoreCase = true) }
+        ?: uniqueWaypoints.lastOrNull()
+        ?: orderedWaypoints.last()
+
+    val end = uniqueWaypoints
+        .maxByOrNull { wp -> squaredDistance(start.lat, start.lng, wp.lat, wp.lng) }
+        ?.takeIf { wp -> squaredDistance(start.lat, start.lng, wp.lat, wp.lng) > 1e-10 }
+        ?: endCandidate
+
+    val markers = mutableListOf(
+        MarkerData(
+            latitude = start.lat,
+            longitude = start.lng,
+            title = "起点",
+            snippet = "${route.routeName} · ${getExerciseTypeLabel(route.exerciseType ?: "walking") }"
+        )
+    )
+
+    if (kotlin.math.abs(start.lat - end.lat) > 1e-6 || kotlin.math.abs(start.lng - end.lng) > 1e-6) {
+        markers.add(
+            MarkerData(
+                latitude = end.lat,
+                longitude = end.lng,
+                title = "终点",
+                snippet = "${route.routeName} · ${getExerciseTypeLabel(route.exerciseType ?: "walking") }"
+            )
+        )
+    }
+
+    return markers
 }
 
 /**
@@ -478,11 +652,67 @@ fun routesToPolylines(
     routes: List<ParetoRoute>,
     selectedIndex: Int
 ): List<PolylineData> {
-    return routes.mapIndexed { index, route ->
-        PolylineData(
-            points = waypointsToLatLngPoints(route.waypoints),
-            color = RouteColors.getAndroidColor(index),
-            width = if (index == selectedIndex) 14f else 8f
-        )
+    val preferredIndices = buildList {
+        if (selectedIndex in routes.indices) add(selectedIndex)
+        routes.indices.filter { it != selectedIndex }.forEach { add(it) }
     }
+
+    for (idx in preferredIndices) {
+        val route = routes.getOrNull(idx) ?: continue
+        val sortedRawPoints = route.waypoints
+            .sortedBy { it.order }
+            .filter { wp -> isValidCoordinate(wp.lat, wp.lng) }
+            .map { LatLngPoint(latitude = it.lat, longitude = it.lng) }
+            .toList()
+
+        // 严格按后端点位顺序绘制（用户诉求：逐点连线）。
+        val primaryPoints = if (sortedRawPoints.size >= 2) sortedRawPoints else emptyList()
+
+        val dedupedPoints = waypointsToLatLngPoints(route.waypoints)
+            .filter { p -> isValidCoordinate(p.latitude, p.longitude) }
+
+        val fallbackPoints = dedupedPoints
+            .distinctBy { p -> "${String.format("%.6f", p.latitude)},${String.format("%.6f", p.longitude)}" }
+            .takeIf { it.size >= 2 }
+            ?: emptyList()
+
+        val points = when {
+            primaryPoints.size >= 2 -> primaryPoints
+            fallbackPoints.size >= 2 -> fallbackPoints
+            else -> emptyList()
+        }
+
+        if (points.size >= 2) {
+            return listOf(
+                PolylineData(
+                    points = points,
+                    color = RouteColors.getAndroidColor(idx),
+                    width = 14f
+                )
+            )
+        }
+    }
+
+    return emptyList()
+}
+
+/**
+ * 将当前选中路线的所有后端点位转换为可见Marker（用于逐点排障）。
+ */
+fun routesToAllWaypointMarkers(
+    routes: List<ParetoRoute>,
+    selectedIndex: Int
+): List<MarkerData> {
+    val route = routes.getOrNull(selectedIndex) ?: return emptyList()
+    return route.waypoints
+        .sortedBy { it.order }
+        .filter { isValidCoordinate(it.lat, it.lng) }
+        .mapIndexed { index, wp ->
+            MarkerData(
+                latitude = wp.lat,
+                longitude = wp.lng,
+                title = "点${index + 1}",
+                snippet = "order=${wp.order}"
+            )
+        }
 }

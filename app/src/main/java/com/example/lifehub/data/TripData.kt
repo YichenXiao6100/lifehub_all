@@ -90,9 +90,11 @@ data class ParetoRoute(
 
 /** 生成帕累托路径请求 */
 data class GenerateRoutesRequest(
-        @SerializedName("start_lat") val startLat: Double,
-        @SerializedName("start_lng") val startLng: Double,
-        @SerializedName("target_calories") val targetCalories: Double,
+    @SerializedName("plan_id") val planId: Int?,
+        @SerializedName("force_regenerate") val forceRegenerate: Boolean,
+        @SerializedName("start_lat") val startLat: Double?,
+        @SerializedName("start_lng") val startLng: Double?,
+        @SerializedName("target_calories") val targetCalories: Double?,
         @SerializedName("max_time_minutes") val maxTimeMinutes: Int? = 60,
         @SerializedName("exercise_type") val exerciseType: String? = "walking",
         @SerializedName("weight_kg") val weightKg: Double? = 70.0
@@ -106,7 +108,8 @@ data class RoutesResponseData(
         @SerializedName("max_time_minutes") val maxTimeMinutes: Int,
         @SerializedName("exercise_type") val exerciseType: String,
         @SerializedName("weight_kg") val weightKg: Double,
-        @SerializedName("n_routes") val nRoutes: Int
+        @SerializedName("n_routes") val nRoutes: Int,
+        @SerializedName("cache_hit") val cacheHit : Boolean
 )
 
 /** 生成帕累托路径响应 */
@@ -115,4 +118,3 @@ data class GenerateRoutesResponse(
         @SerializedName("message") val message: String?,
         @SerializedName("data") val data: RoutesResponseData?
 )
-

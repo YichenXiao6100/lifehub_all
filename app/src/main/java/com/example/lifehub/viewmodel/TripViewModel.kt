@@ -246,21 +246,30 @@ class TripViewModel : ViewModel() {
 
     /**
      * 生成帕累托最优路径
-     * @param startLat 起点纬度
-     * @param startLng 起点经度
+     * @param planId 运动计划ID（优先，后端将尽量使用计划中的真实节点）
+     * @param forceRegenerate 是否强制重算（忽略缓存）
+     * @param startLat 起点纬度（未传planId时可用）
+     * @param startLng 起点经度（未传planId时可用）
      * @param targetCalories 目标热量消耗
      * @param maxTimeMinutes 最大运动时间（分钟）
      * @param exerciseType 运动类型
      * @param weightKg 用户体重
      */
     fun generateRoutes(
-            startLat: Double,
-            startLng: Double,
-            targetCalories: Double,
+            planId: Int? = null,
+            forceRegenerate: Boolean = false,
+            startLat: Double? = null,
+            startLng: Double? = null,
+            targetCalories: Double? = null,
             maxTimeMinutes: Int = 60,
-            exerciseType: String = "walking",
-            weightKg: Double = 70.0
+            exerciseType: String? = null,
+            weightKg: Double? = null
     ) {
+        if (planId == null && (startLat == null || startLng == null)) {
+            _routesState.value = RoutesState.Error("缺少路线生成参数：未提供计划ID时必须提供起点坐标")
+            return
+        }
+
         viewModelScope.launch {
             _routesState.value = RoutesState.Loading
 
@@ -268,6 +277,8 @@ class TripViewModel : ViewModel() {
                 val response =
                         apiService.generateRoutes(
                                 GenerateRoutesRequest(
+                                        planId = planId,
+                                        forceRegenerate = forceRegenerate,
                                         startLat = startLat,
                                         startLng = startLng,
                                         targetCalories = targetCalories,

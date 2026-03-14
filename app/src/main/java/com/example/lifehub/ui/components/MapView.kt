@@ -28,12 +28,35 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.amap.api.maps.AMap
+import com.amap.api.maps.CameraUpdateFactory
 import com.amap.api.maps.MapView
 import com.amap.api.maps.model.CameraPosition
 import com.amap.api.maps.model.LatLng
+import com.amap.api.maps.model.LatLngBounds
 import com.amap.api.maps.model.MarkerOptions
 import com.amap.api.maps.model.MyLocationStyle
 import com.amap.api.maps.model.PolylineOptions
+import com.amap.api.services.core.LatLonPoint
+import com.amap.api.services.route.BusRouteResult
+import com.amap.api.services.route.DriveRouteResult
+import com.amap.api.services.route.RideRouteResult
+import com.amap.api.services.route.RouteSearch
+import com.amap.api.services.route.WalkRouteResult
+
+data class MapRenderDebug(
+    val backendRawPoints: Int,
+    val backendValidPoints: Int,
+    val backendDrawnPolylines: Int,
+    val fallbackPoints: Int,
+    val usingFallback: Boolean,
+    val firstPoint: LatLngPoint?,
+    val lastPoint: LatLngPoint?,
+    val minLatitude: Double?,
+    val maxLatitude: Double?,
+    val minLongitude: Double?,
+    val maxLongitude: Double?,
+    val spreadMeters: Double
+)
 
 /**
  * 地图视图状态
@@ -54,7 +77,7 @@ interface AMapLocationCallback {
 
 /**
  * 高德地图Compose组件 - Phase 23
- * 
+ *
  * 基础地图组件，支持：
  * - 地图初始化和显示
  * - 定位功能
@@ -81,12 +104,16 @@ fun AMapComposeView(
     onMapReady: ((AMap) -> Unit)? = null,
     onLocationCallback: AMapLocationCallback? = null,
     markers: List<MarkerData> = emptyList(),
-    polylines: List<PolylineData> = emptyList()
+    polylines: List<PolylineData> = emptyList(),
+    onDebugInfo: ((MapRenderDebug) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var mapViewState by remember { mutableStateOf<AMapViewState>(AMapViewState.Loading) }
-    
+    var isDestroyed by remember { mutableStateOf(false) }
+    var fallbackPoints by remember { mutableStateOf<List<LatLngPoint>>(emptyList()) }
+    var lastFallbackRouteKey by remember { mutableStateOf<String?>(null) }
+
     // 使用remember创建MapView，确保同步初始化
     val mapView = remember {
         try {
@@ -105,10 +132,14 @@ fun AMapComposeView(
             mapViewState = AMapViewState.Error("地图初始化失败")
             return@DisposableEffect onDispose { }
         }
-        
+
         // 高德地图使用map属性直接获取AMap对象
         val aMap = mapView.map
         try {
+            // MapView在已处于RESUMED的宿主中动态加入时，可能收不到ON_RESUME回调。
+            // 主动onResume可避免部分机型黑屏。
+            mapView.onResume()
+
             // 配置地图
             setupMap(
                 aMap = aMap,
@@ -122,8 +153,52 @@ fun AMapComposeView(
             // 添加标记点
             addMarkersToMap(aMap, markers)
 
-            // 绘制路线
-            addPolylinesToMap(aMap, polylines)
+            // 优先绘制后端路线，失败自动切换高德RouteSearch兜底
+            val backendDrawn = addPolylinesToMap(aMap, polylines)
+            val usingFallback = if (backendDrawn > 0) {
+                fallbackPoints = emptyList()
+                lastFallbackRouteKey = null
+                false
+            } else {
+                val renderedFallback = addFallbackPolylineToMap(aMap, fallbackPoints)
+                if (!renderedFallback) {
+                    requestAmapFallbackRoute(
+                        context = context,
+                        markers = markers,
+                        polylines = polylines,
+                        initialLatitude = initialLatitude,
+                        initialLongitude = initialLongitude,
+                        lastRequestKey = lastFallbackRouteKey,
+                        onRequestStarted = { lastFallbackRouteKey = it },
+                        onRouteReady = { fallbackPoints = it },
+                        onRouteFailed = {
+                            fallbackPoints = emptyList()
+                            lastFallbackRouteKey = null
+                        },
+                        isMapAvailable = { !isDestroyed }
+                    )
+                }
+                renderedFallback
+            }
+
+            onDebugInfo?.invoke(
+                buildMapDebugInfo(
+                    polylines = polylines,
+                    fallbackPoints = fallbackPoints,
+                    backendDrawn = backendDrawn,
+                    usingFallback = usingFallback
+                )
+            )
+
+            // 自动聚焦到路线和地点范围
+            val cameraPolylines = when {
+                backendDrawn > 0 -> polylines
+                usingFallback && fallbackPoints.size >= 2 -> {
+                    listOf(PolylineData(points = fallbackPoints, color = Color.BLUE, width = 14f))
+                }
+                else -> emptyList()
+            }
+            adjustCameraToContent(aMap, markers, cameraPolylines, initialLatitude, initialLongitude, initialZoom)
 
             mapViewState = AMapViewState.Success(aMap)
             onMapReady?.invoke(aMap)
@@ -137,7 +212,6 @@ fun AMapComposeView(
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> mapView.onResume()
                     Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                    Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
                     else -> { /* 其他事件不处理 */ }
                 }
             } catch (e: Exception) {
@@ -149,8 +223,11 @@ fun AMapComposeView(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             try {
+                isDestroyed = true
                 mapView.onPause()
-                mapView.onDestroy()
+                if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+                    mapView.onDestroy()
+                }
             } catch (e: Exception) {
                 // 静默处理地图销毁异常，避免闪退
             }
@@ -158,11 +235,68 @@ fun AMapComposeView(
     }
 
     // 更新标记点和路线
-    LaunchedEffect(markers, polylines) {
+    LaunchedEffect(markers, polylines, fallbackPoints) {
         (mapViewState as? AMapViewState.Success)?.let { state ->
-            state.map.clear() // 清除现有标记
-            addMarkersToMap(state.map, markers)
-            addPolylinesToMap(state.map, polylines)
+            if (isDestroyed) return@let
+            try {
+                state.map.clear() // 清除现有标记
+                addMarkersToMap(state.map, markers)
+
+                val backendDrawn = addPolylinesToMap(state.map, polylines)
+                val usingFallback = if (backendDrawn > 0) {
+                    fallbackPoints = emptyList()
+                    lastFallbackRouteKey = null
+                    false
+                } else {
+                    val renderedFallback = addFallbackPolylineToMap(state.map, fallbackPoints)
+                    if (!renderedFallback) {
+                        requestAmapFallbackRoute(
+                            context = context,
+                            markers = markers,
+                            polylines = polylines,
+                            initialLatitude = initialLatitude,
+                            initialLongitude = initialLongitude,
+                            lastRequestKey = lastFallbackRouteKey,
+                            onRequestStarted = { lastFallbackRouteKey = it },
+                            onRouteReady = { fallbackPoints = it },
+                            onRouteFailed = {
+                                fallbackPoints = emptyList()
+                                lastFallbackRouteKey = null
+                            },
+                            isMapAvailable = { !isDestroyed }
+                        )
+                    }
+                    renderedFallback
+                }
+
+                onDebugInfo?.invoke(
+                    buildMapDebugInfo(
+                        polylines = polylines,
+                        fallbackPoints = fallbackPoints,
+                        backendDrawn = backendDrawn,
+                        usingFallback = usingFallback
+                    )
+                )
+
+                val cameraPolylines = when {
+                    backendDrawn > 0 -> polylines
+                    usingFallback && fallbackPoints.size >= 2 -> {
+                        listOf(PolylineData(points = fallbackPoints, color = Color.BLUE, width = 14f))
+                    }
+                    else -> emptyList()
+                }
+
+                adjustCameraToContent(
+                    state.map,
+                    markers,
+                    cameraPolylines,
+                    initialLatitude,
+                    initialLongitude,
+                    initialZoom
+                )
+            } catch (_: Exception) {
+                // 地图正在销毁或native对象失效时，避免崩溃
+            }
         }
     }
 
@@ -238,7 +372,7 @@ private fun setupMap(
         isZoomControlsEnabled = true      // 显示缩放控件
         isCompassEnabled = true          // 显示指南针
         isScaleControlsEnabled = true    // 显示比例尺
-        isMyLocationButtonEnabled = true // 显示定位按钮
+        isMyLocationButtonEnabled = showLocation // 有定位能力时才显示定位按钮
     }
 }
 
@@ -280,12 +414,12 @@ private fun addMarkersToMap(aMap: AMap, markers: List<MarkerData>) {
             .title(markerData.title)
             .snippet(markerData.snippet)
             .draggable(markerData.draggable)
-        
+
         // 设置自定义图标（如果有）
         markerData.iconResId?.let {
             // 可以在这里设置自定义图标
         }
-        
+
         aMap.addMarker(markerOptions)
     }
 }
@@ -293,17 +427,280 @@ private fun addMarkersToMap(aMap: AMap, markers: List<MarkerData>) {
 /**
  * 添加路线到地图
  */
-private fun addPolylinesToMap(aMap: AMap, polylines: List<PolylineData>) {
+private fun addPolylinesToMap(aMap: AMap, polylines: List<PolylineData>): Int {
+    var drawnCount = 0
     polylines.forEach { polylineData ->
-        val latLngList = polylineData.points.map { LatLng(it.latitude, it.longitude) }
-        
+        val validPoints = polylineData.points
+            .filter { isValidCoordinate(it.latitude, it.longitude) }
+            .toList()
+
+        if (validPoints.size < 2) return@forEach
+        val latLngList = validPoints.map { LatLng(it.latitude, it.longitude) }
+
         val polylineOptions = PolylineOptions()
             .addAll(latLngList)
             .width(polylineData.width)
             .color(polylineData.color)
-            .geodesic(true)
-        
+            .geodesic(false)
+            .zIndex(10f)
+
         aMap.addPolyline(polylineOptions)
+        drawnCount++
+    }
+    return drawnCount
+}
+
+private fun buildMapDebugInfo(
+    polylines: List<PolylineData>,
+    fallbackPoints: List<LatLngPoint>,
+    backendDrawn: Int,
+    usingFallback: Boolean
+): MapRenderDebug {
+    val rawPoints = polylines.flatMap { it.points }
+    val validPoints = rawPoints.filter { isValidCoordinate(it.latitude, it.longitude) }
+    val sourcePoints = if (validPoints.isNotEmpty()) validPoints else fallbackPoints
+    val firstPoint = validPoints.firstOrNull() ?: fallbackPoints.firstOrNull()
+    val lastPoint = validPoints.lastOrNull() ?: fallbackPoints.lastOrNull()
+    val minLat = sourcePoints.minOfOrNull { it.latitude }
+    val maxLat = sourcePoints.maxOfOrNull { it.latitude }
+    val minLng = sourcePoints.minOfOrNull { it.longitude }
+    val maxLng = sourcePoints.maxOfOrNull { it.longitude }
+    val spreadMeters = if (
+        minLat != null && maxLat != null && minLng != null && maxLng != null
+    ) {
+        estimateDistanceMeters(minLat, minLng, maxLat, maxLng)
+    } else {
+        0.0
+    }
+
+    return MapRenderDebug(
+        backendRawPoints = rawPoints.size,
+        backendValidPoints = validPoints.size,
+        backendDrawnPolylines = backendDrawn,
+        fallbackPoints = fallbackPoints.size,
+        usingFallback = usingFallback,
+        firstPoint = firstPoint,
+        lastPoint = lastPoint,
+        minLatitude = minLat,
+        maxLatitude = maxLat,
+        minLongitude = minLng,
+        maxLongitude = maxLng,
+        spreadMeters = spreadMeters
+    )
+}
+
+private fun estimateDistanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+    val dLat = (lat2 - lat1) * 111_000.0
+    val avgLatRad = Math.toRadians((lat1 + lat2) / 2.0)
+    val dLng = (lng2 - lng1) * 111_000.0 * kotlin.math.cos(avgLatRad)
+    return kotlin.math.sqrt(dLat * dLat + dLng * dLng)
+}
+
+/**
+ * 使用缓存的高德兜底路线绘制折线。
+ */
+private fun addFallbackPolylineToMap(aMap: AMap, fallbackPoints: List<LatLngPoint>): Boolean {
+    val validDistinct = fallbackPoints
+        .filter { isValidCoordinate(it.latitude, it.longitude) }
+        .toList()
+
+    if (validDistinct.size < 2) return false
+
+    val latLngList = validDistinct.map { LatLng(it.latitude, it.longitude) }
+    val options = PolylineOptions()
+        .addAll(latLngList)
+        .width(14f)
+        .color(Color.BLUE)
+        .geodesic(false)
+        .zIndex(10f)
+
+    aMap.addPolyline(options)
+    return true
+}
+
+/**
+ * 后端路线不可用时，调用高德RouteSearch生成兜底步行路线。
+ */
+private fun requestAmapFallbackRoute(
+    context: android.content.Context,
+    markers: List<MarkerData>,
+    polylines: List<PolylineData>,
+    initialLatitude: Double,
+    initialLongitude: Double,
+    lastRequestKey: String?,
+    onRequestStarted: (String) -> Unit,
+    onRouteReady: (List<LatLngPoint>) -> Unit,
+    onRouteFailed: () -> Unit,
+    isMapAvailable: () -> Boolean
+) {
+    val endpoints = resolveFallbackEndpoints(markers, polylines, initialLatitude, initialLongitude)
+    val start = endpoints.first
+    val end = endpoints.second
+
+    if (start == null || end == null) return
+
+    val routeKey = buildFallbackRouteKey(start, end)
+    if (routeKey == lastRequestKey) return
+    onRequestStarted(routeKey)
+
+    try {
+        val routeSearch = RouteSearch(context)
+        routeSearch.setRouteSearchListener(object : RouteSearch.OnRouteSearchListener {
+            override fun onBusRouteSearched(result: BusRouteResult?, errorCode: Int) = Unit
+
+            override fun onDriveRouteSearched(result: DriveRouteResult?, errorCode: Int) = Unit
+
+            override fun onRideRouteSearched(result: RideRouteResult?, errorCode: Int) = Unit
+
+            override fun onWalkRouteSearched(result: WalkRouteResult?, errorCode: Int) {
+                if (!isMapAvailable()) return
+                if (errorCode != 0) {
+                    onRouteFailed()
+                    return
+                }
+
+                val routePoints = result?.paths
+                    ?.firstOrNull()
+                    ?.steps
+                    ?.flatMap { step -> step.polyline ?: emptyList() }
+                    ?.map { p -> LatLngPoint(latitude = p.latitude, longitude = p.longitude) }
+                    ?.filter { p -> isValidCoordinate(p.latitude, p.longitude) }
+                    ?.distinctBy { p -> "${String.format("%.6f", p.latitude)},${String.format("%.6f", p.longitude)}" }
+                    ?: emptyList()
+
+                if (routePoints.size >= 2) {
+                    onRouteReady(routePoints)
+                } else {
+                    onRouteFailed()
+                }
+            }
+        })
+
+        val fromAndTo = RouteSearch.FromAndTo(
+            LatLonPoint(start.latitude, start.longitude),
+            LatLonPoint(end.latitude, end.longitude)
+        )
+        val query = RouteSearch.WalkRouteQuery(fromAndTo, RouteSearch.WalkDefault)
+        routeSearch.calculateWalkRouteAsyn(query)
+    } catch (_: Exception) {
+        onRouteFailed()
+    }
+}
+
+private fun resolveFallbackEndpoints(
+    markers: List<MarkerData>,
+    polylines: List<PolylineData>,
+    initialLatitude: Double,
+    initialLongitude: Double
+): Pair<LatLngPoint?, LatLngPoint?> {
+    val polylineEndpoints = extractEndpointsFromPolylines(polylines)
+    if (polylineEndpoints != null) {
+        return polylineEndpoints
+    }
+
+    val validMarkers = markers
+        .filter { isValidCoordinate(it.latitude, it.longitude) }
+        .map { LatLngPoint(it.latitude, it.longitude) }
+
+    val distinctMarkers = validMarkers
+        .distinctBy { "${String.format("%.6f", it.latitude)},${String.format("%.6f", it.longitude)}" }
+
+    return when {
+        distinctMarkers.size >= 2 -> {
+            Pair(distinctMarkers.first(), distinctMarkers.last())
+        }
+        distinctMarkers.size == 1 && isValidCoordinate(initialLatitude, initialLongitude) -> {
+            Pair(
+                LatLngPoint(initialLatitude, initialLongitude),
+                distinctMarkers.first()
+            )
+        }
+        else -> Pair(null, null)
+    }
+}
+
+private fun extractEndpointsFromPolylines(polylines: List<PolylineData>): Pair<LatLngPoint, LatLngPoint>? {
+    val allPoints = polylines
+        .flatMap { it.points }
+        .filter { isValidCoordinate(it.latitude, it.longitude) }
+        .distinctBy { "${String.format("%.6f", it.latitude)},${String.format("%.6f", it.longitude)}" }
+
+    if (!hasMeaningfulGeometry(allPoints)) return null
+
+    val start = allPoints.first()
+    val end = allPoints.maxByOrNull { squaredDistance(start, it) } ?: return null
+    if (squaredDistance(start, end) <= 1e-10) return null
+    return Pair(start, end)
+}
+
+private fun buildFallbackRouteKey(start: LatLngPoint, end: LatLngPoint): String {
+    return "${String.format("%.6f", start.latitude)},${String.format("%.6f", start.longitude)}->" +
+        "${String.format("%.6f", end.latitude)},${String.format("%.6f", end.longitude)}"
+}
+
+private fun hasMeaningfulGeometry(points: List<LatLngPoint>): Boolean {
+    if (points.size < 2) return false
+    val first = points.first()
+    return points.any { squaredDistance(first, it) > 1e-10 }
+}
+
+private fun squaredDistance(a: LatLngPoint, b: LatLngPoint): Double {
+    val dLat = a.latitude - b.latitude
+    val dLng = a.longitude - b.longitude
+    return dLat * dLat + dLng * dLng
+}
+
+private fun isValidCoordinate(latitude: Double, longitude: Double): Boolean {
+    return !latitude.isNaN() && !longitude.isNaN() &&
+        !latitude.isInfinite() && !longitude.isInfinite() &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
+}
+
+/**
+ * 自动调整地图视野，保证路线与地点在可见范围内。
+ */
+private fun adjustCameraToContent(
+    aMap: AMap,
+    markers: List<MarkerData>,
+    polylines: List<PolylineData>,
+    initialLatitude: Double,
+    initialLongitude: Double,
+    initialZoom: Float
+) {
+    val points = buildList {
+        markers.forEach { add(LatLng(it.latitude, it.longitude)) }
+        polylines.forEach { polyline ->
+            polyline.points.forEach { add(LatLng(it.latitude, it.longitude)) }
+        }
+    }
+
+    if (points.isEmpty()) {
+        val fallback = LatLng(initialLatitude, initialLongitude)
+        aMap.moveCamera(
+            CameraUpdateFactory.newCameraPosition(
+                CameraPosition(fallback, initialZoom, 0f, 0f)
+            )
+        )
+        return
+    }
+
+    if (points.size == 1) {
+        try {
+            aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 16f))
+        } catch (_: Exception) {
+            aMap.moveCamera(CameraUpdateFactory.newLatLng(points.first()))
+        }
+        return
+    }
+
+    val boundsBuilder = LatLngBounds.Builder()
+    points.forEach { boundsBuilder.include(it) }
+    val bounds = boundsBuilder.build()
+    try {
+        // 部分设备在地图尚未完成布局时会在这里抛异常，需降级处理避免闪退。
+        aMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120))
+    } catch (_: Exception) {
+        aMap.moveCamera(CameraUpdateFactory.newLatLngZoom(points.first(), initialZoom))
     }
 }
 

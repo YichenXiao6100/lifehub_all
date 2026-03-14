@@ -57,7 +57,7 @@
         <!-- 注意: 使用前需要到高德开放平台申请API Key并替换下方value -->
         <meta-data
             android:name="com.amap.api.v2.apikey"
-            android:value="YOUR_AMAP_API_KEY_HERE" />
+            android:value="${AMAP_API_KEY}" />
         
         <!-- 高德地图定位服务 - Phase 23 -->
         <service android:name="com.amap.api.location.APSService" />
