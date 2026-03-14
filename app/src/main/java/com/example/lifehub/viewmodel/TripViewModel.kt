@@ -1,5 +1,6 @@
 package com.example.lifehub.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lifehub.data.*
@@ -18,6 +19,7 @@ import java.io.FileOutputStream
 class TripViewModel : ViewModel() {
 
     private val apiService = RetrofitClient.apiService
+    private var routesRequestSeq: Int = 0
 
     // 生成行程状态
     private val _generateTripState = MutableStateFlow<GenerateTripState>(GenerateTripState.Idle)
@@ -270,6 +272,12 @@ class TripViewModel : ViewModel() {
             return
         }
 
+        val requestSeq = ++routesRequestSeq
+        Log.d(
+            "RouteDebug",
+            "[VM] generateRoutes start seq=$requestSeq planId=$planId force=$forceRegenerate"
+        )
+
         viewModelScope.launch {
             _routesState.value = RoutesState.Loading
 
@@ -288,6 +296,30 @@ class TripViewModel : ViewModel() {
                                 )
                         )
 
+                val firstRoute = response.data?.routes?.firstOrNull()
+                val firstThree = firstRoute?.waypoints
+                    ?.sortedBy { it.order }
+                    ?.take(3)
+                    ?: emptyList()
+                Log.d(
+                    "RouteDebug",
+                    "[VM] generateRoutes done seq=$requestSeq code=${response.code} cacheHit=${response.data?.cacheHit} routes=${response.data?.routes?.size ?: 0}"
+                )
+                firstThree.forEach { wp ->
+                    Log.d(
+                        "RouteDebug",
+                        "[VM] seq=$requestSeq wp order=${wp.order} type=${wp.type} lat=${String.format("%.10f", wp.lat)} lng=${String.format("%.10f", wp.lng)}"
+                    )
+                }
+
+                if (requestSeq != routesRequestSeq) {
+                    Log.w(
+                        "RouteDebug",
+                        "[VM] 丢弃过期响应 seq=$requestSeq latest=$routesRequestSeq"
+                    )
+                    return@launch
+                }
+
                 if (response.code == 200 && response.data != null) {
                     _routesState.value = RoutesState.Success(response.data)
                     _selectedRouteIndex.value = 0 // 默认选中第一条路线
@@ -296,6 +328,13 @@ class TripViewModel : ViewModel() {
                             RoutesState.Error(response.message ?: "生成路径失败")
                 }
             } catch (e: Exception) {
+                if (requestSeq != routesRequestSeq) {
+                    Log.w(
+                        "RouteDebug",
+                        "[VM] 丢弃过期异常 seq=$requestSeq latest=$routesRequestSeq"
+                    )
+                    return@launch
+                }
                 _routesState.value = RoutesState.Error(e.message ?: "网络请求失败")
             }
         }

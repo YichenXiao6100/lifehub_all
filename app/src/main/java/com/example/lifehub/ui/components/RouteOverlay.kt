@@ -712,7 +712,7 @@ fun routesToAllWaypointMarkers(
                 latitude = wp.lat,
                 longitude = wp.lng,
                 title = "点${index + 1}",
-                snippet = "order=${wp.order}"
+                snippet = "order=${wp.order}, type=${wp.type}, 坐标=${String.format("%.6f", wp.lat)},${String.format("%.6f", wp.lng)}"
             )
         }
 }

@@ -990,7 +990,7 @@ private fun RouteMapSection(
                                         // 生成路线按钮
                                         if (routesState !is RoutesState.Loading) {
                                                 TextButton(
-                                                        onClick = { onGenerateRoutes(routesState is RoutesState.Success) },
+                                                        onClick = { onGenerateRoutes(true) },
                                                         colors = ButtonDefaults.textButtonColors(
                                                                 contentColor = ForestGreen
                                                         )
@@ -1062,6 +1062,21 @@ private fun RouteMapSection(
                                 is RoutesState.Success -> {
                                         val routes = routesState.data.routes
                                         val selectedRoute = routes.getOrNull(selectedRouteIndex)
+                                        val selectedOrderedWaypoints =
+                                                selectedRoute?.waypoints
+                                                        ?.sortedBy { it.order }
+                                                        ?: emptyList()
+
+                                        // 数据诊断：打印原始 waypoints 数据以检查是否被正确解析
+                                        if (selectedOrderedWaypoints.isNotEmpty()) {
+                                                android.util.Log.d("RouteDebug", "原始waypoints数据检查: 总数=${selectedOrderedWaypoints.size}")
+                                                selectedOrderedWaypoints.take(3).forEach { wp ->
+                                                        android.util.Log.d("RouteDebug",
+                                                                "order=${wp.order}, type=${wp.type}, lat=${String.format("%.10f", wp.lat)}, lng=${String.format("%.10f", wp.lng)}"
+                                                        )
+                                                }
+                                        }
+
                                         val selectedWaypointCount = selectedRoute?.waypoints?.size ?: 0
                                         val selectedValidWaypointCount =
                                                 selectedRoute?.waypoints?.count {
@@ -1098,6 +1113,24 @@ private fun RouteMapSection(
                                                 fontSize = 11.sp,
                                                 color = TextTertiary
                                         )
+                                        if (selectedOrderedWaypoints.isNotEmpty()) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                        text = "坐标清单（按导航顺序）:",
+                                                        fontSize = 12.sp,
+                                                        color = TextSecondary,
+                                                        fontWeight = FontWeight.Medium
+                                                )
+                                                selectedOrderedWaypoints.forEachIndexed { index, wp ->
+                                                        val lat = String.format("%.6f", wp.lat)
+                                                        val lng = String.format("%.6f", wp.lng)
+                                                        Text(
+                                                                text = "${index + 1}. order=${wp.order} ${wp.type} ($lat, $lng)",
+                                                                fontSize = 11.sp,
+                                                                color = TextTertiary
+                                                        )
+                                                }
+                                        }
                                         mapDebugInfo?.let { info ->
                                                 val first = info.firstPoint
                                                 val last = info.lastPoint

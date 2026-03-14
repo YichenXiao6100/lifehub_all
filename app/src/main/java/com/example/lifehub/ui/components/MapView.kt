@@ -151,7 +151,8 @@ fun AMapComposeView(
             )
 
             // 添加标记点
-            addMarkersToMap(aMap, markers)
+            val displayMarkers = selectDisplayMarkers(markers, polylines)
+            addMarkersToMap(aMap, displayMarkers)
 
             // 优先绘制后端路线，失败自动切换高德RouteSearch兜底
             val backendDrawn = addPolylinesToMap(aMap, polylines)
@@ -240,7 +241,8 @@ fun AMapComposeView(
             if (isDestroyed) return@let
             try {
                 state.map.clear() // 清除现有标记
-                addMarkersToMap(state.map, markers)
+                val displayMarkers = selectDisplayMarkers(markers, polylines)
+                addMarkersToMap(state.map, displayMarkers)
 
                 val backendDrawn = addPolylinesToMap(state.map, polylines)
                 val usingFallback = if (backendDrawn > 0) {
@@ -288,7 +290,7 @@ fun AMapComposeView(
 
                 adjustCameraToContent(
                     state.map,
-                    markers,
+                    displayMarkers,
                     cameraPolylines,
                     initialLatitude,
                     initialLongitude,
@@ -422,6 +424,53 @@ private fun addMarkersToMap(aMap: AMap, markers: List<MarkerData>) {
 
         aMap.addMarker(markerOptions)
     }
+}
+
+/**
+ * 仅保留起点和终点标记，避免地图上出现过多点位。
+ * 优先从路线点提取起终点；若无路线则退化为传入marker的首尾。
+ */
+private fun selectDisplayMarkers(
+    markers: List<MarkerData>,
+    polylines: List<PolylineData>
+): List<MarkerData> {
+    val routePoints = polylines
+        .flatMap { it.points }
+        .filter { isValidCoordinate(it.latitude, it.longitude) }
+
+    if (routePoints.isNotEmpty()) {
+        val start = routePoints.first()
+        val end = routePoints.last()
+        val startMarker = MarkerData(
+            latitude = start.latitude,
+            longitude = start.longitude,
+            title = "起点",
+            snippet = "路线起点"
+        )
+
+        if (squaredDistance(start, end) <= 1e-10) {
+            return listOf(startMarker)
+        }
+
+        val endMarker = MarkerData(
+            latitude = end.latitude,
+            longitude = end.longitude,
+            title = "终点",
+            snippet = "路线终点"
+        )
+        return listOf(startMarker, endMarker)
+    }
+
+    val validMarkers = markers.filter { isValidCoordinate(it.latitude, it.longitude) }
+    if (validMarkers.isEmpty()) return emptyList()
+    if (validMarkers.size == 1) return listOf(validMarkers.first())
+
+    val first = validMarkers.first()
+    val last = validMarkers.last()
+    if (first.latitude == last.latitude && first.longitude == last.longitude) {
+        return listOf(first)
+    }
+    return listOf(first, last)
 }
 
 /**
@@ -667,12 +716,17 @@ private fun adjustCameraToContent(
     initialLongitude: Double,
     initialZoom: Float
 ) {
-    val points = buildList {
-        markers.forEach { add(LatLng(it.latitude, it.longitude)) }
-        polylines.forEach { polyline ->
-            polyline.points.forEach { add(LatLng(it.latitude, it.longitude)) }
-        }
-    }
+    val routePoints = polylines
+        .flatMap { it.points }
+        .filter { isValidCoordinate(it.latitude, it.longitude) }
+        .map { LatLng(it.latitude, it.longitude) }
+
+    val markerPoints = markers
+        .filter { isValidCoordinate(it.latitude, it.longitude) }
+        .map { LatLng(it.latitude, it.longitude) }
+
+    // 优先按路线聚焦，避免被远距离marker拉成全国/全省视图
+    val points = if (routePoints.isNotEmpty()) routePoints else markerPoints
 
     if (points.isEmpty()) {
         val fallback = LatLng(initialLatitude, initialLongitude)
@@ -686,10 +740,30 @@ private fun adjustCameraToContent(
 
     if (points.size == 1) {
         try {
-            aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 16f))
+            aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 17f))
         } catch (_: Exception) {
             aMap.moveCamera(CameraUpdateFactory.newLatLng(points.first()))
         }
+        return
+    }
+
+    val minLat = points.minOf { it.latitude }
+    val maxLat = points.maxOf { it.latitude }
+    val minLng = points.minOf { it.longitude }
+    val maxLng = points.maxOf { it.longitude }
+    val spreadMeters = estimateDistanceMeters(minLat, minLng, maxLat, maxLng)
+
+    // 小范围路线优先用固定zoom，防止newLatLngBounds把视野拉太大。
+    if (spreadMeters < 80) {
+        aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 17.5f))
+        return
+    }
+    if (spreadMeters < 300) {
+        aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 16.5f))
+        return
+    }
+    if (spreadMeters < 1200) {
+        aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 15.5f))
         return
     }
 

@@ -75,6 +75,15 @@ data class RouteWaypoint(
         @SerializedName("type") val type: String = "waypoint" // start/waypoint/end
 )
 
+/** 单条导航步骤 */
+data class NavigationStep(
+        @SerializedName("instruction") val instruction: String = "",
+        @SerializedName("orientation") val orientation: String? = null,
+        @SerializedName("road") val road: String? = null,
+        @SerializedName("distance_meters") val distanceMeters: Double? = null,
+        @SerializedName("duration_seconds") val durationSeconds: Double? = null
+)
+
 /** 帕累托最优路径数据模型 */
 data class ParetoRoute(
         @SerializedName("route_id") val routeId: Int,
@@ -84,6 +93,7 @@ data class ParetoRoute(
         @SerializedName("greenery_score") val greeneryScore: Double,
         @SerializedName("distance_meters") val distanceMeters: Double,
         @SerializedName("waypoints") val waypoints: List<RouteWaypoint> = emptyList(),
+        @SerializedName("navigation_steps") val navigationSteps: List<NavigationStep> = emptyList(),
         @SerializedName("exercise_type") val exerciseType: String? = null,
         @SerializedName("intensity") val intensity: Double? = null
 )

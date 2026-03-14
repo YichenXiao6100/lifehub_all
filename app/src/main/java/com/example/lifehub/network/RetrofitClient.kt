@@ -68,7 +68,11 @@ object RetrofitClient {
     /** 配置OkHttp客户端 */
     private val okHttpClient: OkHttpClient by lazy  {
         val loggingInterceptor =
-                HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY }
+                HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BODY
+                    // 添加日志输出，用于诊断JSON返回数据
+                    redactHeader("Authorization")
+                }
 
         OkHttpClient.Builder()
                 .addInterceptor(authInterceptor)
