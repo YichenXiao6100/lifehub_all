@@ -43,7 +43,50 @@ from app.models.stats import (
 class StatsService:
     """统计服务类"""
 
+    @staticmethod
+    def parse_date(date_str: str) -> date:
+        try:
+            return datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail=f"日期格式错误，请使用 YYYY-MM-DD 格式，收到: {date_str}",
+            )
+
     def get_daily_calorie_stats(
+        self,
+        db: Session,
+        user_id: int,
+        date_str: str,
+    ):
+        """获取每日热量统计（含用户检查和响应包装）"""
+        target_date = self.parse_date(date_str)
+        user = user_crud.get_user_by_id(db, user_id)
+        if not user:
+            empty_stats = DailyCalorieStats(
+                date=date_str,
+                user_id=user_id,
+                intake_calories=0.0,
+                meal_count=0,
+                burn_calories=0.0,
+                exercise_count=0,
+                exercise_duration=0,
+                planned_burn_calories=0.0,
+                actual_burn_calories=0.0,
+                actual_exercise_count=0,
+                actual_exercise_duration=0,
+                net_calories=0.0,
+                calorie_deficit=0.0,
+                goal_achievement_rate=None,
+                meal_breakdown=None,
+            )
+            from app.models.stats import DailyCalorieStatsResponse
+            return DailyCalorieStatsResponse(code=200, message="获取成功（用户无记录）", data=empty_stats)
+        stats = self._get_daily_calorie_stats_by_date(db, user_id, target_date)
+        from app.models.stats import DailyCalorieStatsResponse
+        return DailyCalorieStatsResponse(code=200, message="获取成功", data=stats)
+
+    def _get_daily_calorie_stats_by_date(
         self,
         db: Session,
         user_id: int,
@@ -166,6 +209,47 @@ class StatsService:
         self,
         db: Session,
         user_id: int,
+        week_start: str,
+    ):
+        """获取每周热量统计（含用户检查和响应包装）"""
+        start_date = self.parse_date(week_start)
+        user = user_crud.get_user_by_id(db, user_id)
+        if not user:
+            week_end = start_date + timedelta(days=6)
+            empty_breakdown = [
+                DailyBreakdown(
+                    date=(start_date + timedelta(days=i)).isoformat(),
+                    intake_calories=0.0,
+                    burn_calories=0.0,
+                    net_calories=0.0,
+                )
+                for i in range(7)
+            ]
+            empty_stats = WeeklyCalorieStats(
+                week_start=week_start,
+                week_end=week_end.isoformat(),
+                user_id=user_id,
+                total_intake=0.0,
+                total_burn=0.0,
+                total_net=0.0,
+                avg_intake=0.0,
+                avg_burn=0.0,
+                avg_net=0.0,
+                total_meals=0,
+                total_exercises=0,
+                active_days=0,
+                daily_breakdown=empty_breakdown,
+            )
+            from app.models.stats import WeeklyCalorieStatsResponse
+            return WeeklyCalorieStatsResponse(code=200, message="获取成功（用户无记录）", data=empty_stats)
+        stats = self._get_weekly_calorie_stats_by_date(db, user_id, start_date)
+        from app.models.stats import WeeklyCalorieStatsResponse
+        return WeeklyCalorieStatsResponse(code=200, message="获取成功", data=stats)
+
+    def _get_weekly_calorie_stats_by_date(
+        self,
+        db: Session,
+        user_id: int,
         week_start: date
     ) -> WeeklyCalorieStats:
         """
@@ -194,7 +278,7 @@ class StatsService:
             current_date = week_start + timedelta(days=i)
 
             # 获取当日统计
-            daily_stats = self.get_daily_calorie_stats(db, user_id, current_date)
+            daily_stats = self._get_daily_calorie_stats_by_date(db, user_id, current_date)
 
             # 累加总计
             total_intake += daily_stats.intake_calories
@@ -279,6 +363,62 @@ class StatsService:
         )
 
     def get_daily_nutrient_stats(
+        self,
+        db: Session,
+        user_id: int,
+        date_str: str,
+    ):
+        """获取每日营养素统计（含用户检查和响应包装）"""
+        target_date = self.parse_date(date_str)
+        user = user_crud.get_user_by_id(db, user_id)
+        if not user:
+            empty_comparison = GuidelinesComparison(
+                protein=NutrientComparison(
+                    actual_ratio=0.0,
+                    recommended_min=DIETARY_GUIDELINES["protein"]["min"],
+                    recommended_max=DIETARY_GUIDELINES["protein"]["max"],
+                    status="low",
+                    message="暂无数据",
+                ),
+                fat=NutrientComparison(
+                    actual_ratio=0.0,
+                    recommended_min=DIETARY_GUIDELINES["fat"]["min"],
+                    recommended_max=DIETARY_GUIDELINES["fat"]["max"],
+                    status="low",
+                    message="暂无数据",
+                ),
+                carbs=NutrientComparison(
+                    actual_ratio=0.0,
+                    recommended_min=DIETARY_GUIDELINES["carbs"]["min"],
+                    recommended_max=DIETARY_GUIDELINES["carbs"]["max"],
+                    status="low",
+                    message="暂无数据",
+                ),
+            )
+            empty_stats = DailyNutrientStats(
+                date=date_str,
+                user_id=user_id,
+                total_protein=0.0,
+                total_fat=0.0,
+                total_carbs=0.0,
+                total_calories=0.0,
+                protein_calories=0.0,
+                fat_calories=0.0,
+                carbs_calories=0.0,
+                protein_ratio=0.0,
+                fat_ratio=0.0,
+                carbs_ratio=0.0,
+                meal_count=0,
+                meal_breakdown=None,
+                guidelines_comparison=empty_comparison,
+            )
+            from app.models.stats import DailyNutrientStatsResponse
+            return DailyNutrientStatsResponse(code=200, message="获取成功（用户无记录）", data=empty_stats)
+        stats = self._get_daily_nutrient_stats_by_date(db, user_id, target_date)
+        from app.models.stats import DailyNutrientStatsResponse
+        return DailyNutrientStatsResponse(code=200, message="获取成功", data=stats)
+
+    def _get_daily_nutrient_stats_by_date(
         self,
         db: Session,
         user_id: int,
@@ -898,6 +1038,36 @@ class StatsService:
         self,
         db: Session,
         user_id: int,
+        days: int = 7,
+    ):
+        """获取健康目标达成率（含用户检查和响应包装）"""
+        user = user_crud.get_user_by_id(db, user_id)
+        if not user:
+            today = date.today()
+            start = today - timedelta(days=max(days - 1, 0))
+            empty_data = GoalProgressData(
+                user_id=user_id,
+                health_goal="balanced",
+                health_goal_label="均衡",
+                period_days=days,
+                start_date=start.isoformat(),
+                end_date=today.isoformat(),
+                overall_score=0.0,
+                overall_status="poor",
+                dimensions=[],
+                suggestions=["用户不存在或尚未设置健康目标"],
+                streak_days=0,
+            )
+            from app.models.stats import GoalProgressResponse
+            return GoalProgressResponse(code=200, message="获取成功（用户无记录）", data=empty_data)
+        progress = self._get_goal_progress_data(db, user_id, days)
+        from app.models.stats import GoalProgressResponse
+        return GoalProgressResponse(code=200, message="获取成功", data=progress)
+
+    def _get_goal_progress_data(
+        self,
+        db: Session,
+        user_id: int,
         days: int = 7
     ) -> GoalProgressData:
         """
@@ -1008,6 +1178,64 @@ class StatsService:
                 return "insufficient", "本月运动频率不足，建议每周至少运动3天"
 
     def get_exercise_frequency(
+        self,
+        db: Session,
+        user_id: int,
+        period: str = "week",
+    ):
+        """获取运动频率分析（含参数校验、用户检查和响应包装）"""
+        if period not in ("week", "month"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"period参数错误，仅支持 week 或 month，收到: {period}",
+            )
+        user = user_crud.get_user_by_id(db, user_id)
+        if not user:
+            today = date.today()
+            if period == "month":
+                start = today - timedelta(days=29)
+                total_days = 30
+                period_label = "最近一个月"
+            else:
+                start = today - timedelta(days=6)
+                total_days = 7
+                period_label = "最近一周"
+            from app.models.stats import DailyExerciseFrequency, ExerciseFrequencyResponse
+            daily_data = [
+                DailyExerciseFrequency(
+                    date=(start + timedelta(days=i)).isoformat(),
+                    count=0,
+                    total_duration=0,
+                    total_calories=0.0,
+                    exercise_types=[],
+                )
+                for i in range(total_days)
+            ]
+            empty_data = ExerciseFrequencyData(
+                user_id=user_id,
+                period=period,
+                period_label=period_label,
+                start_date=start.isoformat(),
+                end_date=today.isoformat(),
+                total_days=total_days,
+                active_days=0,
+                total_exercise_count=0,
+                total_duration=0,
+                total_calories=0.0,
+                avg_frequency=0.0,
+                avg_duration_per_session=0.0,
+                avg_calories_per_session=0.0,
+                daily_data=daily_data,
+                type_distribution=[],
+                frequency_rating="insufficient",
+                frequency_suggestion="暂无运动数据，建议开始规律运动",
+            )
+            return ExerciseFrequencyResponse(code=200, message="获取成功（用户无记录）", data=empty_data)
+        frequency_data = self._get_exercise_frequency_data(db, user_id, period)
+        from app.models.stats import ExerciseFrequencyResponse
+        return ExerciseFrequencyResponse(code=200, message="获取成功", data=frequency_data)
+
+    def _get_exercise_frequency_data(
         self,
         db: Session,
         user_id: int,
@@ -1145,252 +1373,3 @@ class StatsService:
 
 # 创建单例实例
 stats_service = StatsService()
-
-
-def parse_date(date_str: str) -> date:
-    try:
-        return datetime.strptime(date_str, "%Y-%m-%d").date()
-    except ValueError:
-        raise HTTPException(
-            status_code=400,
-            detail=f"日期格式错误，请使用 YYYY-MM-DD 格式，收到: {date_str}",
-        )
-
-
-def get_daily_calorie_stats(db: Session, user_id: int, date_str: str):
-    target_date = parse_date(date_str)
-
-    user = user_crud.get_user_by_id(db, user_id)
-    if not user:
-        from app.models.stats import DailyCalorieStats
-
-        empty_stats = DailyCalorieStats(
-            date=date_str,
-            user_id=user_id,
-            intake_calories=0.0,
-            meal_count=0,
-            burn_calories=0.0,
-            exercise_count=0,
-            exercise_duration=0,
-            planned_burn_calories=0.0,
-            actual_burn_calories=0.0,
-            actual_exercise_count=0,
-            actual_exercise_duration=0,
-            net_calories=0.0,
-            calorie_deficit=0.0,
-            goal_achievement_rate=None,
-            meal_breakdown=None,
-        )
-        from app.models.stats import DailyCalorieStatsResponse
-
-        return DailyCalorieStatsResponse(
-            code=200,
-            message="获取成功（用户无记录）",
-            data=empty_stats,
-        )
-
-    stats = stats_service.get_daily_calorie_stats(db, user_id, target_date)
-    from app.models.stats import DailyCalorieStatsResponse
-
-    return DailyCalorieStatsResponse(code=200, message="获取成功", data=stats)
-
-
-def get_weekly_calorie_stats(db: Session, user_id: int, week_start: str):
-    start_date = parse_date(week_start)
-
-    user = user_crud.get_user_by_id(db, user_id)
-    if not user:
-        from app.models.stats import WeeklyCalorieStats, DailyBreakdown
-
-        week_end = start_date + timedelta(days=6)
-        empty_breakdown = [
-            DailyBreakdown(
-                date=(start_date + timedelta(days=i)).isoformat(),
-                intake_calories=0.0,
-                burn_calories=0.0,
-                net_calories=0.0,
-            )
-            for i in range(7)
-        ]
-        empty_stats = WeeklyCalorieStats(
-            week_start=week_start,
-            week_end=week_end.isoformat(),
-            user_id=user_id,
-            total_intake=0.0,
-            total_burn=0.0,
-            total_net=0.0,
-            avg_intake=0.0,
-            avg_burn=0.0,
-            avg_net=0.0,
-            total_meals=0,
-            total_exercises=0,
-            active_days=0,
-            daily_breakdown=empty_breakdown,
-        )
-        from app.models.stats import WeeklyCalorieStatsResponse
-
-        return WeeklyCalorieStatsResponse(
-            code=200,
-            message="获取成功（用户无记录）",
-            data=empty_stats,
-        )
-
-    stats = stats_service.get_weekly_calorie_stats(db, user_id, start_date)
-    from app.models.stats import WeeklyCalorieStatsResponse
-
-    return WeeklyCalorieStatsResponse(code=200, message="获取成功", data=stats)
-
-
-def get_daily_nutrient_stats(db: Session, user_id: int, date_str: str):
-    target_date = parse_date(date_str)
-
-    user = user_crud.get_user_by_id(db, user_id)
-    if not user:
-        from app.models.stats import GuidelinesComparison, NutrientComparison, DIETARY_GUIDELINES
-
-        empty_comparison = GuidelinesComparison(
-            protein=NutrientComparison(
-                actual_ratio=0.0,
-                recommended_min=DIETARY_GUIDELINES["protein"]["min"],
-                recommended_max=DIETARY_GUIDELINES["protein"]["max"],
-                status="low",
-                message="暂无数据",
-            ),
-            fat=NutrientComparison(
-                actual_ratio=0.0,
-                recommended_min=DIETARY_GUIDELINES["fat"]["min"],
-                recommended_max=DIETARY_GUIDELINES["fat"]["max"],
-                status="low",
-                message="暂无数据",
-            ),
-            carbs=NutrientComparison(
-                actual_ratio=0.0,
-                recommended_min=DIETARY_GUIDELINES["carbs"]["min"],
-                recommended_max=DIETARY_GUIDELINES["carbs"]["max"],
-                status="low",
-                message="暂无数据",
-            ),
-        )
-        empty_stats = DailyNutrientStats(
-            date=date_str,
-            user_id=user_id,
-            total_protein=0.0,
-            total_fat=0.0,
-            total_carbs=0.0,
-            total_calories=0.0,
-            protein_calories=0.0,
-            fat_calories=0.0,
-            carbs_calories=0.0,
-            protein_ratio=0.0,
-            fat_ratio=0.0,
-            carbs_ratio=0.0,
-            meal_count=0,
-            meal_breakdown=None,
-            guidelines_comparison=empty_comparison,
-        )
-        from app.models.stats import DailyNutrientStatsResponse
-
-        return DailyNutrientStatsResponse(
-            code=200,
-            message="获取成功（用户无记录）",
-            data=empty_stats,
-        )
-
-    stats = stats_service.get_daily_nutrient_stats(db, user_id, target_date)
-    from app.models.stats import DailyNutrientStatsResponse
-
-    return DailyNutrientStatsResponse(code=200, message="获取成功", data=stats)
-
-
-def get_goal_progress(db: Session, user_id: int, days: int):
-    user = user_crud.get_user_by_id(db, user_id)
-    if not user:
-        today = date.today()
-        start = today - timedelta(days=max(days - 1, 0))
-        empty_data = GoalProgressData(
-            user_id=user_id,
-            health_goal="balanced",
-            health_goal_label="均衡",
-            period_days=days,
-            start_date=start.isoformat(),
-            end_date=today.isoformat(),
-            overall_score=0.0,
-            overall_status="poor",
-            dimensions=[],
-            suggestions=["用户不存在或尚未设置健康目标"],
-            streak_days=0,
-        )
-        from app.models.stats import GoalProgressResponse
-
-        return GoalProgressResponse(
-            code=200,
-            message="获取成功（用户无记录）",
-            data=empty_data,
-        )
-
-    progress = stats_service.get_goal_progress(db, user_id, days)
-    from app.models.stats import GoalProgressResponse
-
-    return GoalProgressResponse(code=200, message="获取成功", data=progress)
-
-
-def get_exercise_frequency(db: Session, user_id: int, period: str):
-    if period not in ("week", "month"):
-        raise HTTPException(
-            status_code=400,
-            detail=f"period参数错误，仅支持 week 或 month，收到: {period}",
-        )
-
-    user = user_crud.get_user_by_id(db, user_id)
-    if not user:
-        today = date.today()
-        if period == "month":
-            start = today - timedelta(days=29)
-            total_days = 30
-            period_label = "最近一个月"
-        else:
-            start = today - timedelta(days=6)
-            total_days = 7
-            period_label = "最近一周"
-
-        from app.models.stats import DailyExerciseFrequency, ExerciseFrequencyResponse
-
-        daily_data = [
-            DailyExerciseFrequency(
-                date=(start + timedelta(days=i)).isoformat(),
-                count=0,
-                total_duration=0,
-                total_calories=0.0,
-                exercise_types=[],
-            )
-            for i in range(total_days)
-        ]
-        empty_data = ExerciseFrequencyData(
-            user_id=user_id,
-            period=period,
-            period_label=period_label,
-            start_date=start.isoformat(),
-            end_date=today.isoformat(),
-            total_days=total_days,
-            active_days=0,
-            total_exercise_count=0,
-            total_duration=0,
-            total_calories=0.0,
-            avg_frequency=0.0,
-            avg_duration_per_session=0.0,
-            avg_calories_per_session=0.0,
-            daily_data=daily_data,
-            type_distribution=[],
-            frequency_rating="insufficient",
-            frequency_suggestion="暂无运动数据，建议开始规律运动",
-        )
-        return ExerciseFrequencyResponse(
-            code=200,
-            message="获取成功（用户无记录）",
-            data=empty_data,
-        )
-
-    frequency_data = stats_service.get_exercise_frequency(db, user_id, period)
-    from app.models.stats import ExerciseFrequencyResponse
-
-    return ExerciseFrequencyResponse(code=200, message="获取成功", data=frequency_data)

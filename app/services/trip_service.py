@@ -45,13 +45,15 @@ from app.models.trip import (
     OfflinePackageData,
     TileBounds,
 )
-from app.services.ai_service import AIService
+from app.services.trip_ai_service import get_trip_ai_service
 from app.services.mets_service import METsService
 from app.services.weather_service import get_weather_service
 from app.services.offline_package_service import OfflinePackageService
 
 logger = logging.getLogger(__name__)
 ROUTE_DEBUG_LOG_PATH = Path(__file__).resolve().parents[2] / "route_debug.log"
+
+ai_service = get_trip_ai_service()
 
 
 def _route_debug(message: str, level: str = "info") -> None:
@@ -70,7 +72,6 @@ def _route_debug(message: str, level: str = "info") -> None:
     except Exception:
         pass
 
-ai_service = AIService()
 mets_service = METsService()
 weather_service = get_weather_service()
 offline_package_service = OfflinePackageService()
@@ -387,9 +388,9 @@ def get_plan_b(db: Session, plan_id: int) -> PlanBResponse:
                 weather_data = weather_service.get_weather_by_address(trip_plan.destination)
         except Exception as weather_err:
             print(f"获取天气失败: {weather_err}")
-        print(weather_data)
+        # print(weather_data)
         weather_eval = weather_service.evaluate_weather(weather_data)
-        print(weather_eval)
+        # print(weather_eval)
 
         weather_assessment = WeatherAssessment(
             is_bad_weather=weather_eval["is_bad_weather"],

@@ -1,4 +1,8 @@
 """
+[已归档] 本服务不再被任何 router 或主流程调用。
+已被 trip_service.py 中的 _generate_simple_routes_from_trip_plan 取代。
+归档说明见 app/services/unused_services.py。
+
 路径优化服务 - Phase 22
 
 整合 route_service 和 nsga2_service，生成帕累托最优路径

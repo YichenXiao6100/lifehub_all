@@ -1,4 +1,8 @@
 """
+[已归档] 本服务不再被任何 router 或主流程调用。
+已被 trip_service.py 中直接调用高德步行导航API的逻辑取代。
+归档说明见 app/services/unused_services.py。
+
 OSM路网数据处理服务
 
 使用osmnx和networkx处理OpenStreetMap路网数据，为运动路径规划提供基础设施

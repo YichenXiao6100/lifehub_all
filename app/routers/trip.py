@@ -46,7 +46,7 @@ async def generate_trip(
     - **latitude**: 用户当前位置纬度（可选）
     - **longitude**: 用户当前位置经度（可选）
     """
-    print(request)
+    # print(request)
     return trip_service.generate_trip(db, request)
 
 
@@ -159,7 +159,7 @@ async def generate_pareto_routes(
     - **weight_kg**: 用户体重（kg，可选）
     """
     a = trip_service.generate_pareto_routes(db, request)
-    print(a)
+    # print(a)
     return a
 
 # ==================== Phase 46: 离线运动包接口 ====================

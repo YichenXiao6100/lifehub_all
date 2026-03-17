@@ -32,7 +32,7 @@ from app.models.stats import (
 router = APIRouter(prefix="/api/stats", tags=["数据统计"])
 
 
-parse_date = stats_service.parse_date
+parse_date = stats_service.stats_service.parse_date
 
 
 @router.get("/calories/daily", response_model=DailyCalorieStatsResponse)

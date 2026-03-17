@@ -21,6 +21,7 @@ from app.models.food import (
 )
 from app.models.meal_comparison import BeforeMealUploadResponse, AfterMealUploadResponse
 from app.services import food_service
+from app.services import diet_record_service
 from app.database import get_db
 
 router = APIRouter(prefix="/api/food", tags=["食物分析"])
@@ -81,7 +82,7 @@ async def add_diet_record(
     - **mealType**: 餐次（早餐/午餐/晚餐/加餐 或 breakfast/lunch/dinner/snack）
     - **recordDate**: 记录日期（YYYY-MM-DD格式）
     """
-    return food_service.add_diet_record(db, request)
+    return diet_record_service.add_diet_record(db, request)
 
 
 @router.get("/records", response_model=DietRecordsByDateResponse)
@@ -94,7 +95,7 @@ async def get_diet_records(
 
     - **userId**: 用户ID
     """
-    return food_service.get_diet_records(db, userId)
+    return diet_record_service.get_diet_records(db, userId)
 
 
 @router.get("/records/today", response_model=DietRecordsByDateResponse)
@@ -107,7 +108,7 @@ async def get_today_diet_records(
 
     - **userId**: 用户ID
     """
-    return food_service.get_today_diet_records(db, userId)
+    return diet_record_service.get_today_diet_records(db, userId)
 
 
 @router.put("/diet/{record_id}", response_model=ApiResponse)
@@ -129,7 +130,7 @@ async def update_diet_record(
     - **mealType**: 餐次（可选）
     - **recordDate**: 记录日期（可选）
     """
-    return food_service.update_diet_record(db, record_id, request)
+    return diet_record_service.update_diet_record(db, record_id, request)
 
 
 @router.delete("/diet/{record_id}", response_model=ApiResponse)
@@ -144,7 +145,7 @@ async def delete_diet_record(
     - **record_id**: 记录ID
     - **userId**: 用户ID（用于权限校验，只能删除自己的记录）
     """
-    return food_service.delete_diet_record(db, record_id, userId)
+    return diet_record_service.delete_diet_record(db, record_id, userId)
 
 
 @router.get("/health")
