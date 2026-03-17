@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.services import stats_service
+from app.services.stats_service import stats_service
 from app.models.stats import (
     DailyCalorieStatsResponse,
     WeeklyCalorieStatsResponse,
@@ -32,7 +32,7 @@ from app.models.stats import (
 router = APIRouter(prefix="/api/stats", tags=["数据统计"])
 
 
-parse_date = stats_service.stats_service.parse_date
+parse_date = stats_service.parse_date
 
 
 @router.get("/calories/daily", response_model=DailyCalorieStatsResponse)
