@@ -150,15 +150,32 @@ fun OfflinePackagePage(
                                 EmptyPackageHint()
                             }
                         } else {
-                            items(listState.packages) { pkg ->
+                            items(listState.packages, key = { it.packageId }) { pkg ->
                                 OfflinePackageCard(
                                     pkg = pkg,
                                     onView = {
-                                        viewingPackageId = pkg.packageId
-                                        viewingContents = tripViewModel.getOfflinePackageContents(pkg.packageId)
+                                        if (viewingPackageId == pkg.packageId) {
+                                            // 再次点击同一个卡片则折叠
+                                            viewingPackageId = null
+                                            viewingContents = null
+                                        } else {
+                                            viewingPackageId = pkg.packageId
+                                            viewingContents = tripViewModel.getOfflinePackageContents(pkg.packageId)
+                                        }
                                     },
                                     onDelete = { deletingPackageId = pkg.packageId }
                                 )
+                                // 内容卡片紧跟本条缩略卡片
+                                if (viewingPackageId == pkg.packageId && viewingContents != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OfflinePackageContentsCard(
+                                        contents = viewingContents!!,
+                                        onClose = {
+                                            viewingPackageId = null
+                                            viewingContents = null
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -166,19 +183,6 @@ fun OfflinePackagePage(
                         item {
                             EmptyPackageHint()
                         }
-                    }
-                }
-
-                // 离线包内容详情（展开显示）
-                if (viewingPackageId != null && viewingContents != null) {
-                    item {
-                        OfflinePackageContentsCard(
-                            contents = viewingContents!!,
-                            onClose = {
-                                viewingPackageId = null
-                                viewingContents = null
-                            }
-                        )
                     }
                 }
 

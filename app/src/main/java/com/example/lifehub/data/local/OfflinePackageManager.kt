@@ -85,7 +85,8 @@ class OfflinePackageManager(private val storageDir: File) {
     fun savePackageInfo(
         info: OfflinePackageInfo,
         planTitle: String?,
-        planDestination: String?
+        planDestination: String?,
+        userId: Int = 0
     ) {
         // 同一planId的旧版本移除
         val oldKeys = packageIndex.entries
@@ -107,14 +108,33 @@ class OfflinePackageManager(private val storageDir: File) {
             downloadProgress = existing?.downloadProgress ?: 0f,
             errorMessage = existing?.errorMessage,
             planTitle = planTitle,
-            planDestination = planDestination
+            planDestination = planDestination,
+            userId = userId
         )
         saveIndexToDisk()
     }
 
-    /** 获取所有本地离线包 */
-    fun getAllPackages(): List<LocalOfflinePackage> {
-        return packageIndex.values.toList()
+    /**
+     * 下载完成后更新计划标题和目的地（从离线包内容中提取）
+     */
+    fun updatePlanTitle(packageId: String, title: String, destination: String?) {
+        val existing = packageIndex[packageId] ?: return
+        if (existing.planTitle.isNullOrEmpty() && title.isNotEmpty()) {
+            packageIndex[packageId] = existing.copy(
+                planTitle = title,
+                planDestination = destination ?: existing.planDestination
+            )
+            saveIndexToDisk()
+        }
+    }
+
+    /** 获取所有本地离线包（可按 userId 过滤，userId=0 表示返回全部） */
+    fun getAllPackages(userId: Int = 0): List<LocalOfflinePackage> {
+        return if (userId > 0) {
+            packageIndex.values.filter { it.userId == userId || it.userId == 0 }
+        } else {
+            packageIndex.values.toList()
+        }
     }
 
     /** 通过planId查找离线包 */

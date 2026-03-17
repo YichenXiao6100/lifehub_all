@@ -77,7 +77,8 @@ data class LocalOfflinePackage(
     val downloadProgress: Float = 0f,
     val errorMessage: String? = null,
     val planTitle: String? = null,
-    val planDestination: String? = null
+    val planDestination: String? = null,
+    val userId: Int = 0
 ) {
     /** 文件大小格式化显示 */
     fun fileSizeFormatted(): String {

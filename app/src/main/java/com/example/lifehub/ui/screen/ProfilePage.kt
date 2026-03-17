@@ -528,8 +528,16 @@ private fun StatsCards(navController: NavController, tripCount: Int, dietRecordC
                 iconTint = Color(0xFF6366F1),
                 onClick = { navController.navigate(Screen.ExerciseHistory.route) }
         )
-        // 占位保持对齐
-        Spacer(modifier = Modifier.weight(1f))
+        // 离线运动包入口
+        StatCard(
+                modifier = Modifier.weight(1f),
+                value = "离线包",
+                label = "运动离线",
+                gradientColors =
+                        listOf(Color(0xFF0EA5E9).copy(alpha = 0.15f), Color(0xFF38BDF8).copy(alpha = 0.1f)),
+                iconTint = Color(0xFF0EA5E9),
+                onClick = { navController.navigate(Screen.OfflinePackage.createRoute()) }
+        )
     }
 }
 

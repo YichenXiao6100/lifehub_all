@@ -241,7 +241,7 @@ fun TripDetailPage(
                                                         val explicitMaxMinutes =
                                                             tripPlan.items.sumOf { it.duration ?: 0 }.takeIf { it > 0 } ?: 60
                                                         val preferredExerciseType = inferPreferredExerciseType(tripPlan.items)
-
+                                                        showMapView=true
                                                         tripViewModel.generateRoutes(
                                                             planId = planId,
                                                             forceRegenerate = forceRegenerate,
@@ -1067,101 +1067,101 @@ private fun RouteMapSection(
                                                         ?.sortedBy { it.order }
                                                         ?: emptyList()
 
-                                        // 数据诊断：打印原始 waypoints 数据以检查是否被正确解析
-                                        if (selectedOrderedWaypoints.isNotEmpty()) {
-                                                android.util.Log.d("RouteDebug", "原始waypoints数据检查: 总数=${selectedOrderedWaypoints.size}")
-                                                selectedOrderedWaypoints.take(3).forEach { wp ->
-                                                        android.util.Log.d("RouteDebug",
-                                                                "order=${wp.order}, type=${wp.type}, lat=${String.format("%.10f", wp.lat)}, lng=${String.format("%.10f", wp.lng)}"
-                                                        )
-                                                }
-                                        }
-
-                                        val selectedWaypointCount = selectedRoute?.waypoints?.size ?: 0
-                                        val selectedValidWaypointCount =
-                                                selectedRoute?.waypoints?.count {
-                                                        it.lat in -90.0..90.0 && it.lng in -180.0..180.0 &&
-                                                                !it.lat.isNaN() && !it.lng.isNaN() &&
-                                                                !it.lat.isInfinite() && !it.lng.isInfinite()
-                                                } ?: 0
-                                        val selectedPolylineCount =
-                                                routesToPolylines(routes, selectedRouteIndex)
-                                                        .firstOrNull()
-                                                        ?.points
-                                                        ?.size ?: 0
-                                        var mapDebugInfo by remember { mutableStateOf<MapRenderDebug?>(null) }
-                                        Text(
-                                                text = if (routesState.data.cacheHit) "已命中缓存路线" else "已生成最新路线",
-                                                fontSize = 12.sp,
-                                                color = TextSecondary
-                                        )
-                                        Text(
-                                                text = "调试: 路线${selectedRouteIndex + 1} 原始点${selectedWaypointCount} 有效点${selectedValidWaypointCount} 渲染点${selectedPolylineCount}",
-                                                fontSize = 11.sp,
-                                                color = TextTertiary
-                                        )
-                                        val routeFirstWp = selectedRoute?.waypoints?.firstOrNull()
-                                        val routeLastWp = selectedRoute?.waypoints?.lastOrNull()
-                                        val firstWpStr = if (routeFirstWp != null) {
-                                                "${String.format("%.6f", routeFirstWp.lat)},${String.format("%.6f", routeFirstWp.lng)}"
-                                        } else "-"
-                                        val lastWpStr = if (routeLastWp != null) {
-                                                "${String.format("%.6f", routeLastWp.lat)},${String.format("%.6f", routeLastWp.lng)}"
-                                        } else "-"
-                                        Text(
-                                                text = "后端点: 首${firstWpStr} 末${lastWpStr}",
-                                                fontSize = 11.sp,
-                                                color = TextTertiary
-                                        )
-                                        if (selectedOrderedWaypoints.isNotEmpty()) {
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Text(
-                                                        text = "坐标清单（按导航顺序）:",
-                                                        fontSize = 12.sp,
-                                                        color = TextSecondary,
-                                                        fontWeight = FontWeight.Medium
-                                                )
-                                                selectedOrderedWaypoints.forEachIndexed { index, wp ->
-                                                        val lat = String.format("%.6f", wp.lat)
-                                                        val lng = String.format("%.6f", wp.lng)
-                                                        Text(
-                                                                text = "${index + 1}. order=${wp.order} ${wp.type} ($lat, $lng)",
-                                                                fontSize = 11.sp,
-                                                                color = TextTertiary
-                                                        )
-                                                }
-                                        }
-                                        mapDebugInfo?.let { info ->
-                                                val first = info.firstPoint
-                                                val last = info.lastPoint
-                                                val firstStr = if (first != null) "${String.format("%.6f", first.latitude)},${String.format("%.6f", first.longitude)}" else "-"
-                                                val lastStr = if (last != null) "${String.format("%.6f", last.latitude)},${String.format("%.6f", last.longitude)}" else "-"
-                                                Text(
-                                                        text = "地图: 首${firstStr} 末${lastStr}",
-                                                        fontSize = 11.sp,
-                                                        color = TextTertiary
-                                                )
-                                                Text(
-                                                        text = "地图: 后端点${info.backendRawPoints} 有效点${info.backendValidPoints} addPolyline=${info.backendDrawnPolylines} 兜底点${info.fallbackPoints} 使用兜底=${info.usingFallback}",
-                                                        fontSize = 11.sp,
-                                                        color = TextTertiary
-                                                )
-                                                val bboxStr = if (
-                                                        info.minLatitude != null &&
-                                                        info.maxLatitude != null &&
-                                                        info.minLongitude != null &&
-                                                        info.maxLongitude != null
-                                                ) {
-                                                        "bbox(${String.format("%.6f", info.minLatitude)}~${String.format("%.6f", info.maxLatitude)}, ${String.format("%.6f", info.minLongitude)}~${String.format("%.6f", info.maxLongitude)})"
-                                                } else {
-                                                        "bbox(-)"
-                                                }
-                                                Text(
-                                                        text = "地图: ${bboxStr} 跨度=${String.format("%.1f", info.spreadMeters)}m",
-                                                        fontSize = 11.sp,
-                                                        color = TextTertiary
-                                                )
-                                        }
+//                                        // 数据诊断：打印原始 waypoints 数据以检查是否被正确解析
+//                                        if (selectedOrderedWaypoints.isNotEmpty()) {
+//                                                android.util.Log.d("RouteDebug", "原始waypoints数据检查: 总数=${selectedOrderedWaypoints.size}")
+//                                                selectedOrderedWaypoints.take(3).forEach { wp ->
+//                                                        android.util.Log.d("RouteDebug",
+//                                                                "order=${wp.order}, type=${wp.type}, lat=${String.format("%.10f", wp.lat)}, lng=${String.format("%.10f", wp.lng)}"
+//                                                        )
+//                                                }
+//                                        }
+//
+//                                        val selectedWaypointCount = selectedRoute?.waypoints?.size ?: 0
+//                                        val selectedValidWaypointCount =
+//                                                selectedRoute?.waypoints?.count {
+//                                                        it.lat in -90.0..90.0 && it.lng in -180.0..180.0 &&
+//                                                                !it.lat.isNaN() && !it.lng.isNaN() &&
+//                                                                !it.lat.isInfinite() && !it.lng.isInfinite()
+//                                                } ?: 0
+//                                        val selectedPolylineCount =
+//                                                routesToPolylines(routes, selectedRouteIndex)
+//                                                        .firstOrNull()
+//                                                        ?.points
+//                                                        ?.size ?: 0
+//                                        var mapDebugInfo by remember { mutableStateOf<MapRenderDebug?>(null) }
+//                                        Text(
+//                                                text = if (routesState.data.cacheHit) "已命中缓存路线" else "已生成最新路线",
+//                                                fontSize = 12.sp,
+//                                                color = TextSecondary
+//                                        )
+//                                        Text(
+//                                                text = "调试: 路线${selectedRouteIndex + 1} 原始点${selectedWaypointCount} 有效点${selectedValidWaypointCount} 渲染点${selectedPolylineCount}",
+//                                                fontSize = 11.sp,
+//                                                color = TextTertiary
+//                                        )
+//                                        val routeFirstWp = selectedRoute?.waypoints?.firstOrNull()
+//                                        val routeLastWp = selectedRoute?.waypoints?.lastOrNull()
+//                                        val firstWpStr = if (routeFirstWp != null) {
+//                                                "${String.format("%.6f", routeFirstWp.lat)},${String.format("%.6f", routeFirstWp.lng)}"
+//                                        } else "-"
+//                                        val lastWpStr = if (routeLastWp != null) {
+//                                                "${String.format("%.6f", routeLastWp.lat)},${String.format("%.6f", routeLastWp.lng)}"
+//                                        } else "-"
+//                                        Text(
+//                                                text = "后端点: 首${firstWpStr} 末${lastWpStr}",
+//                                                fontSize = 11.sp,
+//                                                color = TextTertiary
+//                                        )
+//                                        if (selectedOrderedWaypoints.isNotEmpty()) {
+//                                                Spacer(modifier = Modifier.height(6.dp))
+//                                                Text(
+//                                                        text = "坐标清单（按导航顺序）:",
+//                                                        fontSize = 12.sp,
+//                                                        color = TextSecondary,
+//                                                        fontWeight = FontWeight.Medium
+//                                                )
+//                                                selectedOrderedWaypoints.forEachIndexed { index, wp ->
+//                                                        val lat = String.format("%.6f", wp.lat)
+//                                                        val lng = String.format("%.6f", wp.lng)
+//                                                        Text(
+//                                                                text = "${index + 1}. order=${wp.order} ${wp.type} ($lat, $lng)",
+//                                                                fontSize = 11.sp,
+//                                                                color = TextTertiary
+//                                                        )
+//                                                }
+//                                        }
+//                                        mapDebugInfo?.let { info ->
+//                                                val first = info.firstPoint
+//                                                val last = info.lastPoint
+//                                                val firstStr = if (first != null) "${String.format("%.6f", first.latitude)},${String.format("%.6f", first.longitude)}" else "-"
+//                                                val lastStr = if (last != null) "${String.format("%.6f", last.latitude)},${String.format("%.6f", last.longitude)}" else "-"
+//                                                Text(
+//                                                        text = "地图: 首${firstStr} 末${lastStr}",
+//                                                        fontSize = 11.sp,
+//                                                        color = TextTertiary
+//                                                )
+//                                                Text(
+//                                                        text = "地图: 后端点${info.backendRawPoints} 有效点${info.backendValidPoints} addPolyline=${info.backendDrawnPolylines} 兜底点${info.fallbackPoints} 使用兜底=${info.usingFallback}",
+//                                                        fontSize = 11.sp,
+//                                                        color = TextTertiary
+//                                                )
+//                                                val bboxStr = if (
+//                                                        info.minLatitude != null &&
+//                                                        info.maxLatitude != null &&
+//                                                        info.minLongitude != null &&
+//                                                        info.maxLongitude != null
+//                                                ) {
+//                                                        "bbox(${String.format("%.6f", info.minLatitude)}~${String.format("%.6f", info.maxLatitude)}, ${String.format("%.6f", info.minLongitude)}~${String.format("%.6f", info.maxLongitude)})"
+//                                                } else {
+//                                                        "bbox(-)"
+//                                                }
+//                                                Text(
+//                                                        text = "地图: ${bboxStr} 跨度=${String.format("%.1f", info.spreadMeters)}m",
+//                                                        fontSize = 11.sp,
+//                                                        color = TextTertiary
+//                                                )
+//                                        }
 
                                         // 地图视图（可展开/收起）
                                         // 收起时仅隐藏，不销毁MapView，避免部分设备在销毁阶段闪退。
@@ -1199,7 +1199,7 @@ private fun RouteMapSection(
                                                                 showLocation = false,
                                                                 polylines = polylines,
                                                                 markers = routeMarkers,
-                                                                onDebugInfo = { mapDebugInfo = it }
+//                                                                onDebugInfo = { mapDebugInfo = it }
                                                         )
                                                 }
                                         }

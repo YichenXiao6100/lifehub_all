@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lifehub.data.*
+import com.example.lifehub.data.UserSession
 import com.example.lifehub.data.local.OfflinePackageManager
 import com.example.lifehub.network.RetrofitClient
 import kotlinx.coroutines.Dispatchers
@@ -437,7 +438,8 @@ class TripViewModel : ViewModel() {
                 }
 
                 val packageInfo = generateResponse.data
-                manager.savePackageInfo(packageInfo, planTitle, planDestination)
+                val currentUserId = UserSession.getUserId() ?: 0
+                manager.savePackageInfo(packageInfo, planTitle, planDestination, userId = currentUserId)
                 manager.updateStatus(packageInfo.packageId, OfflinePackageStatus.DOWNLOADING)
                 _offlinePackageState.value = OfflinePackageState.Downloading(0f)
 
@@ -482,6 +484,15 @@ class TripViewModel : ViewModel() {
                     OfflinePackageStatus.DOWNLOADED,
                     localFilePath = localPath
                 )
+                // Step 5: 若调用方未提供标题，从包内容中提取标题并持久化
+                if (planTitle.isNullOrEmpty()) {
+                    val contents = manager.parsePackageContents(localPath)
+                    val extractedTitle = contents?.plan?.title
+                    val extractedDest = contents?.plan?.destination
+                    if (!extractedTitle.isNullOrEmpty()) {
+                        manager.updatePlanTitle(packageInfo.packageId, extractedTitle, extractedDest)
+                    }
+                }
                 _offlinePackageState.value = OfflinePackageState.Success(packageInfo)
                 // 刷新离线包列表，让UI立即看到新下载的包
                 loadOfflinePackages()
@@ -492,10 +503,11 @@ class TripViewModel : ViewModel() {
         }
     }
 
-    /** Phase 47: 加载已下载的离线包列表 */
+    /** Phase 47: 加载已下载的离线包列表（只显示当前用户的包） */
     fun loadOfflinePackages() {
         val manager = _offlinePackageManager ?: return
-        val packages = manager.getAllPackages()
+        val currentUserId = UserSession.getUserId() ?: 0
+        val packages = manager.getAllPackages(userId = currentUserId)
         _offlinePackageListState.value = OfflinePackageListState.Success(packages)
     }
 
