@@ -37,11 +37,11 @@ class TokenResponse(BaseModel):
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """
     验证明文密码与哈希密码是否匹配
-    
+
     Args:
         plain_password: 明文密码
         hashed_password: 哈希密码
-        
+
     Returns:
         bool: 密码是否匹配
     """
@@ -51,10 +51,10 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def get_password_hash(password: str) -> str:
     """
     对密码进行哈希加密
-    
+
     Args:
         password: 明文密码
-        
+
     Returns:
         str: 哈希后的密码
     """
@@ -64,12 +64,12 @@ def get_password_hash(password: str) -> str:
 def create_access_token(user_id: int, nickname: str, expires_delta: Optional[timedelta] = None) -> str:
     """
     创建Access Token
-    
+
     Args:
         user_id: 用户ID
         nickname: 用户昵称
         expires_delta: 自定义过期时间
-        
+
     Returns:
         str: JWT Access Token
     """
@@ -77,7 +77,7 @@ def create_access_token(user_id: int, nickname: str, expires_delta: Optional[tim
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    
+
     to_encode = {
         "sub": str(user_id),
         "nickname": nickname,
@@ -85,7 +85,7 @@ def create_access_token(user_id: int, nickname: str, expires_delta: Optional[tim
         "exp": expire,
         "iat": datetime.utcnow()
     }
-    
+
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
 
@@ -93,12 +93,12 @@ def create_access_token(user_id: int, nickname: str, expires_delta: Optional[tim
 def create_refresh_token(user_id: int, nickname: str, expires_delta: Optional[timedelta] = None) -> str:
     """
     创建Refresh Token
-    
+
     Args:
         user_id: 用户ID
         nickname: 用户昵称
         expires_delta: 自定义过期时间
-        
+
     Returns:
         str: JWT Refresh Token
     """
@@ -106,7 +106,7 @@ def create_refresh_token(user_id: int, nickname: str, expires_delta: Optional[ti
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-    
+
     to_encode = {
         "sub": str(user_id),
         "nickname": nickname,
@@ -114,7 +114,7 @@ def create_refresh_token(user_id: int, nickname: str, expires_delta: Optional[ti
         "exp": expire,
         "iat": datetime.utcnow()
     }
-    
+
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
 
@@ -122,11 +122,11 @@ def create_refresh_token(user_id: int, nickname: str, expires_delta: Optional[ti
 def create_tokens(user_id: int, nickname: str) -> Tuple[str, str]:
     """
     创建Access Token和Refresh Token对
-    
+
     Args:
         user_id: 用户ID
         nickname: 用户昵称
-        
+
     Returns:
         Tuple[str, str]: (access_token, refresh_token)
     """
@@ -138,10 +138,10 @@ def create_tokens(user_id: int, nickname: str) -> Tuple[str, str]:
 def decode_token(token: str) -> Optional[TokenData]:
     """
     解码并验证JWT Token
-    
+
     Args:
         token: JWT Token字符串
-        
+
     Returns:
         Optional[TokenData]: 解码后的Token数据，验证失败返回None
     """
@@ -150,26 +150,28 @@ def decode_token(token: str) -> Optional[TokenData]:
         user_id: str = payload.get("sub")
         nickname: str = payload.get("nickname")
         token_type: str = payload.get("type")
-        
+
         if user_id is None:
             return None
-            
+
         return TokenData(
             user_id=int(user_id),
             nickname=nickname,
             token_type=token_type
         )
-    except JWTError:
+    except JWTError as e:
+        print(f"Token验证失败: {e}")
+        print(f"Token前50字符: {token[:50]}")
         return None
 
 
 def verify_access_token(token: str) -> Optional[TokenData]:
     """
     验证Access Token
-    
+
     Args:
         token: JWT Access Token
-        
+
     Returns:
         Optional[TokenData]: 验证成功返回Token数据，失败返回None
     """
@@ -184,10 +186,10 @@ def verify_access_token(token: str) -> Optional[TokenData]:
 def verify_refresh_token(token: str) -> Optional[TokenData]:
     """
     验证Refresh Token
-    
+
     Args:
         token: JWT Refresh Token
-        
+
     Returns:
         Optional[TokenData]: 验证成功返回Token数据，失败返回None
     """

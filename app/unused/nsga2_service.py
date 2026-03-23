@@ -1,4 +1,8 @@
 """
+[已归档] 本服务不再被任何 router 或主流程调用。
+已被 trip_service.py 中的顺序步行导航逻辑取代。
+归档说明见 app/services/unused_services.py。
+
 NSGA-II (Non-dominated Sorting Genetic Algorithm II) 多目标优化服务
 
 用于运动路径规划的多目标优化，同时优化：

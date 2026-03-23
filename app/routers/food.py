@@ -4,6 +4,10 @@
 from fastapi import APIRouter, File, UploadFile, Depends, Form
 from sqlalchemy.orm import Session
 from typing import Optional
+from fastapi.responses import FileResponse
+from app.dependencies import get_current_user, get_current_user_optional
+import os
+
 from app.models.food import (
     FoodRequest,
     FoodResponse,
@@ -20,7 +24,8 @@ from app.models.food import (
     RecommendationResponse,
 )
 from app.models.meal_comparison import BeforeMealUploadResponse, AfterMealUploadResponse
-from app.services import food_service
+from app.services import food_service,meal_comparison_service
+from app.services import diet_record_service
 from app.database import get_db
 
 router = APIRouter(prefix="/api/food", tags=["食物分析"])
@@ -81,7 +86,7 @@ async def add_diet_record(
     - **mealType**: 餐次（早餐/午餐/晚餐/加餐 或 breakfast/lunch/dinner/snack）
     - **recordDate**: 记录日期（YYYY-MM-DD格式）
     """
-    return food_service.add_diet_record(db, request)
+    return diet_record_service.add_diet_record(db, request)
 
 
 @router.get("/records", response_model=DietRecordsByDateResponse)
@@ -94,7 +99,7 @@ async def get_diet_records(
 
     - **userId**: 用户ID
     """
-    return food_service.get_diet_records(db, userId)
+    return diet_record_service.get_diet_records(db, userId)
 
 
 @router.get("/records/today", response_model=DietRecordsByDateResponse)
@@ -107,7 +112,7 @@ async def get_today_diet_records(
 
     - **userId**: 用户ID
     """
-    return food_service.get_today_diet_records(db, userId)
+    return diet_record_service.get_today_diet_records(db, userId)
 
 
 @router.put("/diet/{record_id}", response_model=ApiResponse)
@@ -129,7 +134,7 @@ async def update_diet_record(
     - **mealType**: 餐次（可选）
     - **recordDate**: 记录日期（可选）
     """
-    return food_service.update_diet_record(db, record_id, request)
+    return diet_record_service.update_diet_record(db, record_id, request)
 
 
 @router.delete("/diet/{record_id}", response_model=ApiResponse)
@@ -144,7 +149,7 @@ async def delete_diet_record(
     - **record_id**: 记录ID
     - **userId**: 用户ID（用于权限校验，只能删除自己的记录）
     """
-    return food_service.delete_diet_record(db, record_id, userId)
+    return diet_record_service.delete_diet_record(db, record_id, userId)
 
 
 @router.get("/health")
@@ -278,3 +283,30 @@ async def upload_after_meal_image(
     - status: 记录状态（completed表示对比完成）
     """
     return await food_service.upload_after_meal_image(db, comparison_id, image)
+
+UPLOAD_DIR=os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+
+@router.get("/images/{file_path:path}")
+async def get_image(file_path:str):
+    file_path=os.path.join(UPLOAD_DIR,file_path)
+    if not os.path.exists(file_path):
+        return {"error":"File not found"}
+    return FileResponse(file_path,media_type="image/jpeg")
+
+
+@router.get("/meal/comparisons")
+async def get_meal_comparisons(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
+    return meal_comparison_service.meal_comparison_service.get_all_comparison_records(db, current_user.id)
+
+
+
+@router.get("/meal/comparison/{comparison_id}")
+async def get_meal_comparison(
+    comparison_id: int,
+    db: Session = Depends(get_db),
+    # current_user=Depends(get_current_user)
+):
+    return meal_comparison_service.meal_comparison_service.get_meal_comparison(db, comparison_id)

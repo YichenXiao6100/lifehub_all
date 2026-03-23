@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.services import stats_service
+from app.services.stats_service import stats_service
 from app.models.stats import (
     DailyCalorieStatsResponse,
     WeeklyCalorieStatsResponse,

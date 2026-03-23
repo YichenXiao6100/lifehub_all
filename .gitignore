@@ -131,3 +131,6 @@ dmypy.json
 功能实现对比.md
 
 .history/
+offline_packages/
+
+AGENTS.md

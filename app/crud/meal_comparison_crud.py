@@ -35,3 +35,10 @@ def delete_meal_comparisons_by_user(db: Session, user_id: int) -> int:
         .filter(MealComparison.user_id == user_id)
         .delete(synchronize_session=False)
     )
+
+def get_meal_comparison_by_uid(db:Session,u_id:int):
+    return (
+        db.query(MealComparison)
+        .filter(MealComparison.user_id==u_id)
+        .all()
+    )
