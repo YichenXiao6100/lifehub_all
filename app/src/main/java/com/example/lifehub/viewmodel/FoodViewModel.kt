@@ -837,6 +837,7 @@ class FoodViewModel : ViewModel() {
                     _currentComparisonRecord.value = MealComparisonRecord(
                             comparisonId = response.data.comparisonId,
                             beforeImageUrl = response.data.beforeImageUrl,
+                            beforeLocalUri = imageUri.toString(),
                             beforeFeatures = response.data.beforeFeatures,
                             originalCalories = response.data.beforeFeatures?.totalEstimatedCalories,
                             status = response.data.status ?: "pending_after"
@@ -883,6 +884,7 @@ class FoodViewModel : ViewModel() {
                     // 更新当前对比记录
                     _currentComparisonRecord.value = _currentComparisonRecord.value?.copy(
                             afterImageUrl = response.data.afterImageUrl,
+                            afterLocalUri = imageUri.toString(),
                             consumptionRatio = response.data.consumptionRatio,
                             netCalories = response.data.netCalories,
                             status = response.data.status ?: "completed"

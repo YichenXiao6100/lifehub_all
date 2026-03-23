@@ -1,5 +1,6 @@
 package com.example.lifehub.ui.components
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.lifehub.data.AfterMealData
+import com.example.lifehub.data.DishFeature
+import com.example.lifehub.data.MealFeatures
 
 private val ForestGreen = Color(0xFF2D5A27)
 private val VitalOrange = Color(0xFFFF6B35)
@@ -34,6 +37,9 @@ private val SuccessGreen = Color(0xFF34C759)
 @Composable
 fun MealComparisonResult(
     afterMealData: AfterMealData,
+    beforeLocalUri: String? = null,
+    afterLocalUri: String? = null,
+    beforeFeatures: MealFeatures? = null,
     onRatioAdjusted: ((Double) -> Unit)? = null,
     onSaveRecord: (() -> Unit)? = null,
     onNewComparison: (() -> Unit)? = null
@@ -59,8 +65,15 @@ fun MealComparisonResult(
         // 双图对比展示
         DualImageComparison(
             beforeImageUrl = afterMealData.beforeImageUrl,
-            afterImageUrl = afterMealData.afterImageUrl
+            beforeLocalUri = beforeLocalUri,
+            afterImageUrl = afterMealData.afterImageUrl,
+            afterLocalUri = afterLocalUri
         )
+
+        beforeFeatures?.dishes?.takeIf { it.isNotEmpty() }?.let { dishes ->
+            Spacer(modifier = Modifier.height(16.dp))
+            DishesSummaryCard(dishes = dishes)
+        }
         
         Spacer(modifier = Modifier.height(16.dp))
         
@@ -148,7 +161,9 @@ private fun ComparisonSuccessHeader() {
 @Composable
 private fun DualImageComparison(
     beforeImageUrl: String?,
-    afterImageUrl: String?
+    beforeLocalUri: String?,
+    afterImageUrl: String?,
+    afterLocalUri: String?
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -173,6 +188,7 @@ private fun DualImageComparison(
                 // 餐前图片
                 ComparisonImageCard(
                     imageUrl = beforeImageUrl,
+                    localUri = beforeLocalUri,
                     label = "餐前",
                     labelColor = VitalOrange,
                     modifier = Modifier.weight(1f)
@@ -191,6 +207,7 @@ private fun DualImageComparison(
                 // 餐后图片
                 ComparisonImageCard(
                     imageUrl = afterImageUrl,
+                    localUri = afterLocalUri,
                     label = "餐后",
                     labelColor = ForestGreen,
                     modifier = Modifier.weight(1f)
@@ -204,6 +221,7 @@ private fun DualImageComparison(
 @Composable
 private fun ComparisonImageCard(
     imageUrl: String?,
+    localUri: String?,
     label: String,
     labelColor: Color,
     modifier: Modifier = Modifier
@@ -212,20 +230,13 @@ private fun ComparisonImageCard(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 标签
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = labelColor.copy(alpha = 0.1f)
-        ) {
-            Text(
-                text = label,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = labelColor
-            )
-        }
-        
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = labelColor
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
         
         // 图片
@@ -237,9 +248,17 @@ private fun ComparisonImageCard(
                 .background(Color(0xFFF5F5F5)),
             contentAlignment = Alignment.Center
         ) {
-            if (imageUrl != null) {
+            val imageModel = remember(localUri, imageUrl) {
+                when {
+                    !localUri.isNullOrBlank() -> Uri.parse(localUri)
+                    !imageUrl.isNullOrBlank() -> imageUrl
+                    else -> null
+                }
+            }
+
+            if (imageModel != null) {
                 AsyncImage(
-                    model = imageUrl,
+                    model = imageModel,
                     contentDescription = label,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
@@ -252,6 +271,63 @@ private fun ComparisonImageCard(
                     modifier = Modifier.size(32.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DishesSummaryCard(dishes: List<DishFeature>) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardBackground),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "识别到的菜品",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            dishes.forEachIndexed { index, dish ->
+                DishNameItem(dish = dish)
+                if (index < dishes.lastIndex) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DishNameItem(dish: DishFeature) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFF9F9F9)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = dish.name,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "${String.format("%.0f", dish.estimatedCalories ?: 0.0)} kcal",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = VitalOrange
+            )
         }
     }
 }

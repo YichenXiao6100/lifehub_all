@@ -70,10 +70,49 @@ data class DishFeature(
 data class MealComparisonRecord(
     val comparisonId: Int,
     val beforeImageUrl: String?,
+    val beforeLocalUri: String? = null,
     val afterImageUrl: String? = null,
+    val afterLocalUri: String? = null,
     val beforeFeatures: MealFeatures? = null,
     val consumptionRatio: Double? = null,
     val originalCalories: Double? = null,
     val netCalories: Double? = null,
     val status: String = "pending_after"
+)
+
+/** 历史对比记录条目 */
+data class MealComparisonHistoryItem(
+    @SerializedName("id") val id: Int,
+    @SerializedName("user_id") val userId: Int,
+    @SerializedName("before_image_url") val beforeImageUrl: String?,
+    @SerializedName("after_image_url") val afterImageUrl: String?,
+    @SerializedName("before_features") val beforeFeatures: MealFeatures?,
+    @SerializedName("after_features") val afterFeatures: MealFeatures?,
+    @SerializedName("consumption_ratio") val consumptionRatio: Double?,
+    @SerializedName("original_calories") val originalCalories: Double?,
+    @SerializedName("net_calories") val netCalories: Double?,
+    @SerializedName("original_protein") val originalProtein: Double?,
+    @SerializedName("original_fat") val originalFat: Double?,
+    @SerializedName("original_carbs") val originalCarbs: Double?,
+    @SerializedName("net_protein") val netProtein: Double?,
+    @SerializedName("net_fat") val netFat: Double?,
+    @SerializedName("net_carbs") val netCarbs: Double?,
+    @SerializedName("status") val status: String?,
+    @SerializedName("comparison_analysis") val comparisonAnalysis: String?,
+    @SerializedName("created_at") val createdAt: String?,
+    @SerializedName("updated_at") val updatedAt: String?
+)
+
+/** 历史对比列表响应 */
+data class MealComparisonHistoryResponse(
+    @SerializedName("msg") val msg: String?,
+    @SerializedName("code") val code: Int,
+    @SerializedName("data") val data: List<MealComparisonHistoryItem>?
+)
+
+/** 对比记录详情响应 */
+data class MealComparisonDetailResponse(
+    @SerializedName("msg") val msg: String?,
+    @SerializedName("code") val code: Int,
+    @SerializedName("data") val data: MealComparisonHistoryItem?
 )

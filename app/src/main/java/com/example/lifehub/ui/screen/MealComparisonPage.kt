@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.example.lifehub.data.AfterMealData
 import com.example.lifehub.data.BeforeMealData
 import com.example.lifehub.data.DishFeature
@@ -32,6 +33,7 @@ import com.example.lifehub.ui.components.MealComparisonResult
 import com.example.lifehub.viewmodel.AfterMealUploadState
 import com.example.lifehub.viewmodel.BeforeMealUploadState
 import com.example.lifehub.viewmodel.FoodViewModel
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 
 private val ForestGreen = Color(0xFF2D5A27)
@@ -116,6 +118,9 @@ fun MealComparisonPage(navController: NavController) {
                     // 显示对比结果
                     MealComparisonResult(
                             afterMealData = afterState.data,
+                            beforeLocalUri = comparisonRecord?.beforeLocalUri,
+                            afterLocalUri = comparisonRecord?.afterLocalUri,
+                            beforeFeatures = comparisonRecord?.beforeFeatures,
                             onRatioAdjusted = { /* 可选：保存用户调整的比例 */ },
                             onSaveRecord = {
                                 // TODO: 保存到饮食记录
@@ -154,6 +159,7 @@ fun MealComparisonPage(navController: NavController) {
                             // 显示餐前分析结果，Phase 14: 启用餐后拍摄按钮
                             BeforeMealResultSection(
                                     data = state.data,
+                                    beforeLocalUri = comparisonRecord?.beforeLocalUri,
                                     onContinueToAfter = {
                                         // Phase 14: 导航到餐后拍摄页面
                                         navController.navigate(
@@ -505,6 +511,7 @@ private fun AfterMealLoadingSection() {
 @Composable
 private fun BeforeMealResultSection(
         data: BeforeMealData,
+        beforeLocalUri: String? = null,
         onContinueToAfter: () -> Unit,
         onRetake: () -> Unit
 ) {
@@ -533,6 +540,36 @@ private fun BeforeMealResultSection(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // 餐前图片
+            if (beforeLocalUri != null || data.beforeImageUrl != null) {
+                val imageModel = remember(beforeLocalUri, data.beforeImageUrl) {
+                    when {
+                        !beforeLocalUri.isNullOrBlank() -> android.net.Uri.parse(beforeLocalUri)
+                        !data.beforeImageUrl.isNullOrBlank() -> data.beforeImageUrl
+                        else -> null
+                    }
+                }
+
+                if (imageModel != null) {
+                    Box(
+                            modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1.5f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF5F5F5)),
+                            contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                                model = imageModel,
+                                contentDescription = "餐前照片",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
 
             // 总热量
             data.beforeFeatures?.let { features ->
