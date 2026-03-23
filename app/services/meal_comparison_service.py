@@ -187,6 +187,76 @@ class MealComparisonService:
             "updated_at": comparison.updated_at.strftime("%Y-%m-%dT%H:%M:%S") if comparison.updated_at else None
         }
 
+    def get_all_comparison_records(self,db:Session,u_id:int):
+        records=meal_comparison_crud.get_meal_comparison_by_uid(db,u_id)
+        datas=[]
+        for r in records:
+            datas.append({
+                "id":r.id,
+                "user_id":r.user_id,
+                "before_image_url":r.before_image_url,
+                "after_image_url":r.after_image_url,
+                "before_features": r.before_features,
+                "after_features": r.after_features,
+                "consumption_ratio": r.consumption_ratio,
+                "original_calories": r.original_calories,
+                "net_calories": r.net_calories,
+                "original_protein": r.original_protein,
+                "original_fat": r.original_fat,
+                "original_carbs": r.original_carbs,
+                "net_protein": r.net_protein,
+                "net_fat": r.net_fat,
+                "net_carbs": r.net_carbs,
+                "status": r.status,
+                "comparison_analysis": r.comparison_analysis,
+                "created_at": r.created_at.strftime("%Y-%m-%dT%H:%M:%S") if r.created_at else None,
+                "updated_at": r.updated_at.strftime("%Y-%m-%dT%H:%M:%S") if r.updated_at else None
+            })
+
+        datas.sort(key=lambda x: x["created_at"], reverse=True)
+
+        return {
+            "msg": "success",
+            "code"  : 0,
+            "data": datas
+        }
+
+    def get_meal_comparison(self,db:Session,comparison_id:int):
+        r=meal_comparison_crud.get_meal_comparison_by_id(db,comparison_id)
+        if not r:
+            return {
+                "msg": "comparison record not found",
+                "code": 1,
+                "data": None
+            }
+        data={
+            "id":r.id,
+            "user_id":r.user_id,
+            "before_image_url":r.before_image_url,
+            "after_image_url":r.after_image_url,
+            "before_features": r.before_features,
+            "after_features": r.after_features,
+            "consumption_ratio": r.consumption_ratio,
+            "original_calories": r.original_calories,
+            "net_calories": r.net_calories,
+            "original_protein": r.original_protein,
+            "original_fat": r.original_fat,
+            "original_carbs": r.original_carbs,
+            "net_protein": r.net_protein,
+            "net_fat": r.net_fat,
+            "net_carbs": r.net_carbs,
+            "status": r.status,
+            "comparison_analysis": r.comparison_analysis,
+            "created_at": r.created_at.strftime("%Y-%m-%dT%H:%M:%S") if r.created_at else None,
+            "updated_at": r.updated_at.strftime("%Y-%m-%dT%H:%M:%S") if r.updated_at else None
+        }
+
+        print(data)
+        return {
+            "msg":"success",
+            "code" : 0,
+            "data" : data
+        }
 
 # 创建单例实例
 meal_comparison_service = MealComparisonService()

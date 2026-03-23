@@ -4,6 +4,10 @@
 from fastapi import APIRouter, File, UploadFile, Depends, Form
 from sqlalchemy.orm import Session
 from typing import Optional
+from fastapi.responses import FileResponse
+from app.dependencies import get_current_user, get_current_user_optional
+import os
+
 from app.models.food import (
     FoodRequest,
     FoodResponse,
@@ -20,7 +24,7 @@ from app.models.food import (
     RecommendationResponse,
 )
 from app.models.meal_comparison import BeforeMealUploadResponse, AfterMealUploadResponse
-from app.services import food_service
+from app.services import food_service,meal_comparison_service
 from app.services import diet_record_service
 from app.database import get_db
 
@@ -279,3 +283,30 @@ async def upload_after_meal_image(
     - status: 记录状态（completed表示对比完成）
     """
     return await food_service.upload_after_meal_image(db, comparison_id, image)
+
+UPLOAD_DIR=os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+
+@router.get("/images/{file_path:path}")
+async def get_image(file_path:str):
+    file_path=os.path.join(UPLOAD_DIR,file_path)
+    if not os.path.exists(file_path):
+        return {"error":"File not found"}
+    return FileResponse(file_path,media_type="image/jpeg")
+
+
+@router.get("/meal/comparisons")
+async def get_meal_comparisons(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
+    return meal_comparison_service.meal_comparison_service.get_all_comparison_records(db, current_user.id)
+
+
+
+@router.get("/meal/comparison/{comparison_id}")
+async def get_meal_comparison(
+    comparison_id: int,
+    db: Session = Depends(get_db),
+    # current_user=Depends(get_current_user)
+):
+    return meal_comparison_service.meal_comparison_service.get_meal_comparison(db, comparison_id)

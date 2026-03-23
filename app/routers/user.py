@@ -59,7 +59,11 @@ async def login(
 
     返回Access Token和Refresh Token，Access Token有效期30分钟，Refresh Token有效期7天
     """
-    return user_service.login(db, request)
+    import json
+    response = user_service.login(db, request)
+    response_dict = response.dict()  # 或者你的响应对象
+    print(json.dumps(response_dict, ensure_ascii=False))
+    return response
 
 
 @router.post("/refresh", response_model=RefreshTokenResponse)

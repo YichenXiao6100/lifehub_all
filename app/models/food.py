@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 class FoodRequest(BaseModel):
     """菜品分析请求"""
     food_name: str = Field(..., description="菜品名称", min_length=1, max_length=50)
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -22,7 +22,7 @@ class CookingMethodItem(BaseModel):
     calories: float = Field(..., description="该烹饪方式下的热量（千卡/100g）")
     fat: float = Field(..., description="该烹饪方式下的脂肪（克/100g）")
     description: str = Field(..., description="简要说明该烹饪方式的特点")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -47,7 +47,7 @@ class FoodData(BaseModel):
     allergen_reasoning: str = Field(default="", description="过敏原推理说明")
     # Phase 50: 烹饪方式热量差异对比
     cooking_method_comparisons: list[CookingMethodItem] | None = Field(default=None, description="不同烹饪方式的热量/脂肪对比列表")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -73,7 +73,7 @@ class FoodResponse(BaseModel):
     success: bool = Field(..., description="请求是否成功")
     message: str = Field(default="", description="消息")
     data: FoodData | None = Field(None, description="菜品数据")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -102,7 +102,7 @@ class DishData(BaseModel):
     carbs: float = Field(..., description="碳水化合物（克）")
     isRecommended: bool = Field(..., description="是否推荐")
     reason: str = Field(..., description="推荐理由")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -122,7 +122,7 @@ class RecognizeMenuResponse(BaseModel):
     code: int = Field(200, description="状态码，200表示成功")
     message: str = Field("识别成功", description="消息")
     data: dict = Field(..., description="识别结果")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -155,7 +155,7 @@ class AddDietRecordRequest(BaseModel):
     carbs: float = Field(0.0, description="碳水化合物（g）", ge=0)
     mealType: str = Field(..., description="餐次: 早餐/午餐/晚餐/加餐 或 breakfast/lunch/dinner/snack")
     recordDate: str = Field(..., description="记录日期（YYYY-MM-DD格式）")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -183,7 +183,7 @@ class DietRecordData(BaseModel):
     mealType: str = Field(..., description="餐次")
     recordDate: str = Field(..., description="记录日期（YYYY-MM-DD）")
     createdAt: str = Field(..., description="创建时间")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -206,7 +206,7 @@ class DietRecordsByDateResponse(BaseModel):
     code: int = Field(200, description="状态码，200表示成功")
     message: str = Field("获取成功", description="消息")
     data: dict = Field(..., description="按日期分组的记录，格式: {\"2026-01-23\": [记录列表], ...}")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -242,7 +242,7 @@ class UpdateDietRecordRequest(BaseModel):
     carbs: float | None = Field(None, description="碳水化合物（g）", ge=0)
     mealType: str | None = Field(None, description="餐次: 早餐/午餐/晚餐/加餐 或 breakfast/lunch/dinner/snack")
     recordDate: str | None = Field(None, description="记录日期（YYYY-MM-DD格式）")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -263,7 +263,7 @@ class ApiResponse(BaseModel):
     code: int = Field(200, description="状态码，200表示成功")
     message: str = Field("操作成功", description="消息")
     data: dict | None = Field(None, description="响应数据")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -281,7 +281,7 @@ class AllergenCheckRequest(BaseModel):
     food_name: str = Field(..., description="菜品名称", min_length=1, max_length=100)
     ingredients: list[str] | None = Field(None, description="配料列表（可选，提供后检测更精确）")
     user_allergens: list[str] | None = Field(None, description="用户的过敏原列表（用于匹配告警）")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -299,7 +299,7 @@ class AllergenInfo(BaseModel):
     name_en: str = Field(..., description="过敏原英文名称")
     matched_keywords: list[str] = Field(..., description="匹配到的关键词")
     confidence: str = Field(..., description="置信度：high/medium/low")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -317,7 +317,7 @@ class AllergenWarning(BaseModel):
     allergen: str = Field(..., description="过敏原名称")
     level: str = Field(..., description="警告级别：high/medium/low")
     message: str = Field(..., description="警告消息")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -333,7 +333,7 @@ class AllergenCheckResponse(BaseModel):
     code: int = Field(200, description="状态码，200表示成功")
     message: str = Field("检测完成", description="消息")
     data: dict = Field(..., description="检测结果")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -371,7 +371,7 @@ class AllergenCategoryInfo(BaseModel):
     name: str = Field(..., description="过敏原中文名称")
     name_en: str = Field(..., description="过敏原英文名称")
     description: str = Field(..., description="描述")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -388,7 +388,7 @@ class AllergenCategoriesResponse(BaseModel):
     code: int = Field(200, description="状态码，200表示成功")
     message: str = Field("获取成功", description="消息")
     data: list[dict] = Field(..., description="过敏原类别列表")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -424,7 +424,7 @@ class RecommendedFood(BaseModel):
     score: float = Field(..., description="综合推荐评分（0-100）")
     reason: str = Field(..., description="推荐理由")
     tags: list[str] = Field(default=[], description="标签（如高蛋白、低脂肪等）")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -449,7 +449,7 @@ class RecommendationData(BaseModel):
     health_goal: str = Field(..., description="健康目标")
     health_goal_label: str = Field(..., description="健康目标中文标签")
     recommendations: list[RecommendedFood] = Field(..., description="推荐菜品列表")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -480,7 +480,7 @@ class RecommendationResponse(BaseModel):
     code: int = Field(200, description="状态码，200表示成功")
     message: str = Field("推荐成功", description="消息")
     data: RecommendationData | None = Field(None, description="推荐结果")
-    
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -497,3 +497,4 @@ class RecommendationResponse(BaseModel):
                 }
             }
         }
+
