@@ -1,5 +1,6 @@
 package com.example.lifehub.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lifehub.data.*
@@ -234,6 +235,14 @@ class UserViewModel : ViewModel() {
                 // 通过用户ID和密码来进行验证
                 val response = apiService.login(UserLoginRequest(nickname, password))
                 if (response.code == 200 && response.data != null) {
+                    // 保存 JWT token 和 refresh token
+                    response.token?.let { tokenResponse ->
+                        // 提取 access_token 并保存
+                        UserSession.saveAccessToken(tokenResponse.accessToken)
+                        // 保存 refresh_token
+                        UserSession.saveRefreshToken(tokenResponse.refreshToken)
+                        Log.d("UserViewModel", "Token已保存: access_token前50字符=${tokenResponse.accessToken.take(50)}")
+                    }
                     _loginState.value =
                             LoginState.Success(
                                     userId = response.data.userId,
@@ -245,6 +254,7 @@ class UserViewModel : ViewModel() {
                     _loginState.value = LoginState.Error(response.message ?: "用户不存在")
                 }
             } catch (e: Exception) {
+                Log.e("UserViewModel", "登录失败", e)
                 _loginState.value = LoginState.Error(e.message ?: "网络请求失败")
             }
         }

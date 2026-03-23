@@ -46,20 +46,26 @@ object RetrofitClient {
         val isPublicPath = publicPaths.any { path.equals(it, ignoreCase = true) }
 
         if (isPublicPath) {
+            Log.d(TAG, "📌 跳过认证: $path (公开接口)")
             chain.proceed(originalRequest)
         } else {
+            Log.d(TAG, "🔐 需要认证的请求: $path")
             try {
                 val token = UserSession.getAccessToken()
-                if (token != null) {
+                Log.d(TAG, "📖 读取Token结果: ${if (token != null) "✅ 获得 ${token.length} 字符" else "❌ Token为null"}")
+
+                if (token != null && token.isNotEmpty()) {
+                    Log.d(TAG, "✅ 添加Authorization头: Bearer ${token.take(30)}...")
                     val authenticatedRequest = originalRequest.newBuilder()
                         .header("Authorization", "Bearer $token")
                         .build()
                     chain.proceed(authenticatedRequest)
                 } else {
+                    Log.w(TAG, "⚠️ Token为空或null，发送无认证请求 (路径: $path)")
                     chain.proceed(originalRequest)
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "读取Auth Token失败，发送无认证请求", e)
+                Log.e(TAG, "❌ 读取Auth Token异常: ${e.message}", e)
                 chain.proceed(originalRequest)
             }
         }

@@ -134,10 +134,19 @@ data class LoginData(
         @SerializedName("nickname") val nickname: String?
 )
 
+/** Token响应 - 包含access_token和refresh_token */
+data class TokenResponse(
+        @SerializedName("access_token") val accessToken: String,
+        @SerializedName("refresh_token") val refreshToken: String,
+        @SerializedName("token_type") val tokenType: String = "bearer",
+        @SerializedName("expires_in") val expiresIn: Int?
+)
+
 /** 获取用户偏好响应 */
 data class UserPreferencesResponse(
         @SerializedName("code") val code: Int,
         @SerializedName("message") val message: String?,
+        @SerializedName("token") val token: TokenResponse? = null,
         @SerializedName("data") val data: UserPreferencesData?
 )
 

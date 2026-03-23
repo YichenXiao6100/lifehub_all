@@ -402,6 +402,25 @@ interface ApiService {
                 @Path("package_id") packageId: String
         ): okhttp3.ResponseBody
 
+        // ==================== 历史对比记录服务 ====================
+
+        /**
+         * 获取用户历史对比记录列表 GET /api/meal/comparisons
+         * @return 历史对比记录列表
+         */
+        @GET("/api/food/meal/comparisons")
+        suspend fun getMealComparisons(): com.example.lifehub.data.MealComparisonHistoryResponse
+
+        /**
+         * 获取单条对比记录详情 GET /api/meal/comparison/{comparison_id}
+         * @param comparisonId 对比记录ID
+         * @return 对比记录详情
+         */
+        @GET("/api/food/meal/comparison/{comparison_id}")
+        suspend fun getMealComparisonDetail(
+                @Path("comparison_id") comparisonId: Int
+        ): com.example.lifehub.data.MealComparisonDetailResponse
+
         // ==================== Phase 56: AI调用日志 ====================
 
         /**
@@ -430,5 +449,3 @@ interface ApiService {
                 @Query("user_id") userId: Int
         ): AiCallLogStatsResponse
 }
-
-

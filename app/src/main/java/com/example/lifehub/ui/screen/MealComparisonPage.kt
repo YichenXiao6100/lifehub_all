@@ -85,6 +85,15 @@ fun MealComparisonPage(navController: NavController) {
                                 )
                             }
                         },
+                        actions = {
+                            IconButton(onClick = { navController.navigate(Screen.MealComparisonHistory.route) }) {
+                                Icon(
+                                        Icons.Default.History,
+                                        contentDescription = "历史记录",
+                                        tint = Color.White
+                                )
+                            }
+                        },
                         colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = ForestGreen
                         )

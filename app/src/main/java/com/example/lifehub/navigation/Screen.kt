@@ -28,6 +28,12 @@ sealed class Screen(val route: String) {
         fun createRoute(comparisonId: Int) = "after_meal_camera/$comparisonId"
     }
 
+    // 历史对比记录
+    object MealComparisonHistory : Screen("meal_comparison_history")
+    object MealComparisonDetail : Screen("meal_comparison_detail/{comparisonId}") {
+        fun createRoute(comparisonId: Int) = "meal_comparison_detail/$comparisonId"
+    }
+
     // Phase 17: 热量收支统计页面
     object Stats : Screen("stats")
 

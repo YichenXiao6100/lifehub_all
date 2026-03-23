@@ -16,6 +16,7 @@ import com.example.lifehub.data.DietRecord
 import com.example.lifehub.data.DishItem
 import com.example.lifehub.data.FoodData
 import com.example.lifehub.data.FoodRequest
+import com.example.lifehub.data.MealComparisonHistoryItem
 import com.example.lifehub.data.MealComparisonRecord
 import com.example.lifehub.data.RecommendationResultData
 import com.example.lifehub.data.UpdateDietRecordRequest
@@ -118,6 +119,22 @@ sealed class RecommendationState {
     data class Error(val message: String) : RecommendationState()
 }
 
+/** 历史对比记录列表UI状态 */
+sealed class MealComparisonHistoryState {
+    object Idle : MealComparisonHistoryState()
+    object Loading : MealComparisonHistoryState()
+    data class Success(val items: List<MealComparisonHistoryItem>) : MealComparisonHistoryState()
+    data class Error(val message: String) : MealComparisonHistoryState()
+}
+
+/** 对比记录详情UI状态 */
+sealed class MealComparisonDetailState {
+    object Idle : MealComparisonDetailState()
+    object Loading : MealComparisonDetailState()
+    data class Success(val item: MealComparisonHistoryItem) : MealComparisonDetailState()
+    data class Error(val message: String) : MealComparisonDetailState()
+}
+
 /** 菜品查询ViewModel */
 class FoodViewModel : ViewModel() {
 
@@ -197,6 +214,13 @@ class FoodViewModel : ViewModel() {
     // Phase 42: 个性化菜品推荐
     private val _recommendationState = MutableStateFlow<RecommendationState>(RecommendationState.Idle)
     val recommendationState: StateFlow<RecommendationState> = _recommendationState.asStateFlow()
+
+    // 历史对比记录
+    private val _mealComparisonHistoryState = MutableStateFlow<MealComparisonHistoryState>(MealComparisonHistoryState.Idle)
+    val mealComparisonHistoryState: StateFlow<MealComparisonHistoryState> = _mealComparisonHistoryState.asStateFlow()
+
+    private val _mealComparisonDetailState = MutableStateFlow<MealComparisonDetailState>(MealComparisonDetailState.Idle)
+    val mealComparisonDetailState: StateFlow<MealComparisonDetailState> = _mealComparisonDetailState.asStateFlow()
 
     /** 端侧OCR服务实例（懒初始化） */
     private var ocrService: OcrService? = null
@@ -924,5 +948,61 @@ class FoodViewModel : ViewModel() {
         _beforeMealUploadState.value = BeforeMealUploadState.Idle
         _afterMealUploadState.value = AfterMealUploadState.Idle
         _currentComparisonRecord.value = null
+    }
+
+    /** 获取历史对比记录列表 */
+    fun getMealComparisonHistory() {
+        viewModelScope.launch {
+            _mealComparisonHistoryState.value = MealComparisonHistoryState.Loading
+            try {
+                val response = RetrofitClient.apiService.getMealComparisons()
+                if (response.code == 0 && response.data != null) {
+                    _mealComparisonHistoryState.value = MealComparisonHistoryState.Success(response.data)
+                } else {
+                    _mealComparisonHistoryState.value = MealComparisonHistoryState.Error(
+                        response.msg ?: "获取历史记录失败"
+                    )
+                }
+            } catch (e: Exception) {
+                _mealComparisonHistoryState.value = MealComparisonHistoryState.Error(
+                    when {
+                        e.message?.contains("Unable to resolve host") == true -> "网络连接失败，请检查后端服务是否启动"
+                        e.message?.contains("timeout") == true -> "请求超时，请稍后重试"
+                        else -> "获取失败：${e.message ?: "未知错误"}"
+                    }
+                )
+            }
+        }
+    }
+
+    /** 获取对比记录详情 */
+    fun getMealComparisonDetail(comparisonId: Int) {
+        viewModelScope.launch {
+            _mealComparisonDetailState.value = MealComparisonDetailState.Loading
+            try {
+                val response = RetrofitClient.apiService.getMealComparisonDetail(comparisonId)
+                if (response.code == 0 && response.data != null) {
+                    _mealComparisonDetailState.value = MealComparisonDetailState.Success(response.data)
+                } else {
+                    _mealComparisonDetailState.value = MealComparisonDetailState.Error(
+                        response.msg ?: "获取记录详情失败"
+                    )
+                }
+            } catch (e: Exception) {
+                _mealComparisonDetailState.value = MealComparisonDetailState.Error(
+                    when {
+                        e.message?.contains("Unable to resolve host") == true -> "网络连接失败，请检查后端服务是否启动"
+                        e.message?.contains("timeout") == true -> "请求超时，请稍后重试"
+                        e.message?.contains("404") == true -> "记录不存在"
+                        else -> "获取失败：${e.message ?: "未知错误"}"
+                    }
+                )
+            }
+        }
+    }
+
+    /** 重置对比详情状态 */
+    fun resetMealComparisonDetailState() {
+        _mealComparisonDetailState.value = MealComparisonDetailState.Idle
     }
 }

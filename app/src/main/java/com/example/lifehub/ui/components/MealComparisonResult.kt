@@ -1,5 +1,5 @@
 package com.example.lifehub.ui.components
-
+import com.example.lifehub.BuildConfig
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -46,7 +46,7 @@ fun MealComparisonResult(
 ) {
     // 可调整的消耗比例（初始为AI识别值）
     var adjustedRatio by remember { mutableStateOf(afterMealData.consumptionRatio) }
-    
+
     // 基于调整后比例计算的净摄入
     val adjustedNetCalories = afterMealData.originalCalories * adjustedRatio
     val adjustedNetProtein = afterMealData.originalProtein * adjustedRatio
@@ -59,9 +59,9 @@ fun MealComparisonResult(
     ) {
         // 成功标题
         ComparisonSuccessHeader()
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // 双图对比展示
         DualImageComparison(
             beforeImageUrl = afterMealData.beforeImageUrl,
@@ -74,18 +74,18 @@ fun MealComparisonResult(
             Spacer(modifier = Modifier.height(16.dp))
             DishesSummaryCard(dishes = dishes)
         }
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // 净摄入热量展示
         NetCaloriesDisplay(
             originalCalories = afterMealData.originalCalories,
             netCalories = adjustedNetCalories,
             consumptionRatio = adjustedRatio
         )
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // 手动调整滑块
         RatioAdjustmentSlider(
             currentRatio = adjustedRatio,
@@ -94,9 +94,9 @@ fun MealComparisonResult(
                 onRatioAdjusted?.invoke(newRatio)
             }
         )
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // 营养素对比
         NutrientComparisonCard(
             originalProtein = afterMealData.originalProtein,
@@ -106,9 +106,9 @@ fun MealComparisonResult(
             netFat = adjustedNetFat,
             netCarbs = adjustedNetCarbs
         )
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // AI分析说明
         afterMealData.comparisonAnalysis?.let { analysis ->
             if (analysis.isNotBlank()) {
@@ -116,7 +116,7 @@ fun MealComparisonResult(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
-        
+
         // 操作按钮
         ActionButtons(
             onSaveRecord = onSaveRecord,
@@ -178,9 +178,9 @@ private fun DualImageComparison(
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
-            
+
             Spacer(modifier = Modifier.height(12.dp))
-            
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -193,7 +193,7 @@ private fun DualImageComparison(
                     labelColor = VitalOrange,
                     modifier = Modifier.weight(1f)
                 )
-                
+
                 // 对比箭头
                 Icon(
                     Icons.Default.CompareArrows,
@@ -203,7 +203,7 @@ private fun DualImageComparison(
                         .size(24.dp)
                         .align(Alignment.CenterVertically)
                 )
-                
+
                 // 餐后图片
                 ComparisonImageCard(
                     imageUrl = afterImageUrl,
@@ -238,7 +238,7 @@ private fun ComparisonImageCard(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // 图片
         Box(
             modifier = Modifier
@@ -249,9 +249,11 @@ private fun ComparisonImageCard(
             contentAlignment = Alignment.Center
         ) {
             val imageModel = remember(localUri, imageUrl) {
+                val baseUrl = "http://192.168.137.2:8000/api/food/images"
+                val fullImageUrl = if (imageUrl.isNullOrBlank()) null else "$baseUrl$imageUrl"
                 when {
                     !localUri.isNullOrBlank() -> Uri.parse(localUri)
-                    !imageUrl.isNullOrBlank() -> imageUrl
+                    !fullImageUrl.isNullOrBlank() -> fullImageUrl
                     else -> null
                 }
             }
@@ -340,7 +342,7 @@ private fun NetCaloriesDisplay(
     consumptionRatio: Double
 ) {
     val savedCalories = originalCalories - netCalories
-    
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -356,9 +358,9 @@ private fun NetCaloriesDisplay(
                 fontSize = 14.sp,
                 color = TextSecondary
             )
-            
+
             Spacer(modifier = Modifier.height(8.dp))
-            
+
             // 大数字显示
             Row(
                 verticalAlignment = Alignment.Bottom
@@ -377,9 +379,9 @@ private fun NetCaloriesDisplay(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
-            
+
             Spacer(modifier = Modifier.height(12.dp))
-            
+
             // 对比信息
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -391,7 +393,7 @@ private fun NetCaloriesDisplay(
                     value = String.format("%.0f", originalCalories),
                     color = VitalOrange
                 )
-                
+
                 // 分隔线
                 Box(
                     modifier = Modifier
@@ -399,14 +401,14 @@ private fun NetCaloriesDisplay(
                         .height(40.dp)
                         .background(Color(0xFFE5E5E5))
                 )
-                
+
                 // 消耗比例
                 CaloriesInfoItem(
                     label = "实际摄入",
                     value = String.format("%.0f%%", consumptionRatio * 100),
                     color = ForestGreen
                 )
-                
+
                 // 分隔线
                 Box(
                     modifier = Modifier
@@ -414,7 +416,7 @@ private fun NetCaloriesDisplay(
                         .height(40.dp)
                         .background(Color(0xFFE5E5E5))
                 )
-                
+
                 // 节省热量
                 CaloriesInfoItem(
                     label = "少摄入",
@@ -482,7 +484,7 @@ private fun RatioAdjustmentSlider(
                         color = TextPrimary
                     )
                 }
-                
+
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = VitalOrange.copy(alpha = 0.1f)
@@ -496,9 +498,9 @@ private fun RatioAdjustmentSlider(
                     )
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(12.dp))
-            
+
             // 滑块
             Slider(
                 value = currentRatio.toFloat(),
@@ -511,7 +513,7 @@ private fun RatioAdjustmentSlider(
                     inactiveTrackColor = VitalOrange.copy(alpha = 0.2f)
                 )
             )
-            
+
             // 刻度标签
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -523,9 +525,9 @@ private fun RatioAdjustmentSlider(
                 Text(text = "75%", fontSize = 11.sp, color = TextSecondary)
                 Text(text = "100%", fontSize = 11.sp, color = TextSecondary)
             }
-            
+
             Spacer(modifier = Modifier.height(8.dp))
-            
+
             Text(
                 text = "如果AI识别不准确，可以手动调整实际摄入比例",
                 fontSize = 12.sp,
@@ -560,9 +562,9 @@ private fun NutrientComparisonCard(
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
             )
-            
+
             Spacer(modifier = Modifier.height(12.dp))
-            
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -683,7 +685,7 @@ private fun ActionButtons(
                 Text("保存记录")
             }
         }
-        
+
         if (onNewComparison != null) {
             OutlinedButton(
                 onClick = onNewComparison,

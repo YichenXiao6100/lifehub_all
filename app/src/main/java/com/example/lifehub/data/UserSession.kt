@@ -128,29 +128,65 @@ object UserSession {
 
     /** 保存Access Token（Keystore加密存储） */
     fun saveAccessToken(token: String) {
+        Log.d(TAG, "💾 saveAccessToken() 开始保存Token，长度=${token.length}")
         runBlocking {
-            preferenceDataStore.saveAccessToken(token)
+            try {
+                preferenceDataStore.saveAccessToken(token)
+                Log.d(TAG, "✅ Token已保存到DataStore，前50字符=${token.take(50)}")
+            } catch (e: Exception) {
+                Log.e(TAG, "❌ 保存Token失败", e)
+            }
         }
     }
 
     /** 获取Access Token（Keystore解密读取） */
     fun getAccessToken(): String? {
+        Log.d(TAG, "📖 getAccessToken() 开始读取Token")
         return runBlocking {
-            preferenceDataStore.getAccessToken()
+            try {
+                val result = preferenceDataStore.getAccessToken()
+                if (result != null) {
+                    Log.d(TAG, "✅ 读取到Token，长度=${result.length}，前50字符=${result.take(50)}")
+                } else {
+                    Log.w(TAG, "⚠️ Token为null (DataStore中可能没有保存)")
+                }
+                result
+            } catch (e: Exception) {
+                Log.e(TAG, "❌ 读取Token异常", e)
+                null
+            }
         }
     }
 
     /** 保存Refresh Token（Keystore加密存储） */
     fun saveRefreshToken(token: String) {
+        Log.d(TAG, "💾 saveRefreshToken() 开始保存RefreshToken，长度=${token.length}")
         runBlocking {
-            preferenceDataStore.saveRefreshToken(token)
+            try {
+                preferenceDataStore.saveRefreshToken(token)
+                Log.d(TAG, "✅ RefreshToken已保存到DataStore")
+            } catch (e: Exception) {
+                Log.e(TAG, "❌ 保存RefreshToken失败", e)
+            }
         }
     }
 
     /** 获取Refresh Token（Keystore解密读取） */
     fun getRefreshToken(): String? {
+        Log.d(TAG, "📖 getRefreshToken() 开始读取RefreshToken")
         return runBlocking {
-            preferenceDataStore.getRefreshToken()
+            try {
+                val result = preferenceDataStore.getRefreshToken()
+                if (result != null) {
+                    Log.d(TAG, "✅ 读取到RefreshToken，长度=${result.length}")
+                } else {
+                    Log.w(TAG, "⚠️ RefreshToken为null")
+                }
+                result
+            } catch (e: Exception) {
+                Log.e(TAG, "❌ 读取RefreshToken异常", e)
+                null
+            }
         }
     }
 

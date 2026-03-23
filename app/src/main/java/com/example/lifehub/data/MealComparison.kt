@@ -86,8 +86,8 @@ data class MealComparisonHistoryItem(
     @SerializedName("user_id") val userId: Int,
     @SerializedName("before_image_url") val beforeImageUrl: String?,
     @SerializedName("after_image_url") val afterImageUrl: String?,
-    @SerializedName("before_features") val beforeFeatures: MealFeatures?,
-    @SerializedName("after_features") val afterFeatures: MealFeatures?,
+    @SerializedName("before_features") val beforeFeaturesJson: String?,
+    @SerializedName("after_features") val afterFeaturesJson: String?,
     @SerializedName("consumption_ratio") val consumptionRatio: Double?,
     @SerializedName("original_calories") val originalCalories: Double?,
     @SerializedName("net_calories") val netCalories: Double?,
@@ -101,7 +101,25 @@ data class MealComparisonHistoryItem(
     @SerializedName("comparison_analysis") val comparisonAnalysis: String?,
     @SerializedName("created_at") val createdAt: String?,
     @SerializedName("updated_at") val updatedAt: String?
-)
+){
+     // 懒属性：解析JSON字符串为对象
+    val beforeFeatures: MealFeatures?
+        get() = parseMealFeatures(beforeFeaturesJson)
+
+    val afterFeatures: MealFeatures?
+        get() = parseMealFeatures(afterFeaturesJson)
+
+    companion object {
+        fun parseMealFeatures(json: String?): MealFeatures? {
+            if (json.isNullOrBlank()) return null
+            return try {
+                com.google.gson.Gson().fromJson(json, MealFeatures::class.java)
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+}
 
 /** 历史对比列表响应 */
 data class MealComparisonHistoryResponse(

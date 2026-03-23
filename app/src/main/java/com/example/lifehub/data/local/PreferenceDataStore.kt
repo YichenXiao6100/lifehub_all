@@ -241,18 +241,38 @@ class PreferenceDataStore(private val context: Context) {
 
     /** 加密存储Access Token */
     suspend fun saveAccessToken(token: String) {
+        Log.d(TAG, "🔐 saveAccessToken() 开始加密Token，长度=${token.length}")
         val encrypted = KeystoreManager.encryptString(token)
         if (encrypted != null) {
+            Log.d(TAG, "✅ Token加密成功，密文长度=${encrypted.length}，调用putString保存")
             putString(Keys.ENCRYPTED_ACCESS_TOKEN, encrypted)
+            Log.d(TAG, "✅ Token已写入DataStore")
         } else {
-            Log.e(TAG, "Access Token加密失败")
+            Log.e(TAG, "❌ Access Token加密失败 (KeystoreManager.encryptString返回null)")
         }
     }
 
     /** 解密读取Access Token */
     suspend fun getAccessToken(): String? {
-        val encrypted = dataStore.data.first()[Keys.ENCRYPTED_ACCESS_TOKEN] ?: return null
-        return KeystoreManager.decryptString(encrypted)
+        Log.d(TAG, "🔓 getAccessToken() 开始读取加密Token")
+        try {
+            val encrypted = dataStore.data.first()[Keys.ENCRYPTED_ACCESS_TOKEN]
+            if (encrypted == null) {
+                Log.w(TAG, "⚠️ DataStore中没有ENCRYPTED_ACCESS_TOKEN")
+                return null
+            }
+            Log.d(TAG, "✅ 读到加密密文，长度=${encrypted.length}，开始解密")
+            val decrypted = KeystoreManager.decryptString(encrypted)
+            if (decrypted != null) {
+                Log.d(TAG, "✅ Token解密成功，长度=${decrypted.length}")
+            } else {
+                Log.e(TAG, "❌ Token解密失败 (KeystoreManager.decryptString返回null)")
+            }
+            return decrypted
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ getAccessToken异常: ${e.message}", e)
+            return null
+        }
     }
 
     /** Access Token Flow（解密后） */

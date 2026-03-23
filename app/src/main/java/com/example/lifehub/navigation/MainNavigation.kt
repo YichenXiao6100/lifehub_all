@@ -169,6 +169,17 @@ fun MainNavigation() {
                 AfterMealCameraPage(navController = navController, comparisonId = comparisonId)
             }
 
+            // 历史对比记录列表
+            composable(Screen.MealComparisonHistory.route) {
+                MealComparisonHistoryPage(navController = navController)
+            }
+
+            // 历史对比记录详情
+            composable(Screen.MealComparisonDetail.route) { backStackEntry ->
+                val comparisonId = backStackEntry.arguments?.getString("comparisonId")?.toIntOrNull() ?: 0
+                MealComparisonDetailPage(navController = navController, comparisonId = comparisonId)
+            }
+
             // Phase 17: 热量收支统计页面
             composable(Screen.Stats.route) {
                 StatsPage(navController = navController)
