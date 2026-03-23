@@ -1005,4 +1005,39 @@ class FoodViewModel : ViewModel() {
     fun resetMealComparisonDetailState() {
         _mealComparisonDetailState.value = MealComparisonDetailState.Idle
     }
+
+    /**
+     * 保存对比结果（更新调整后的消耗比例）
+     * @param comparisonId 对比记录ID
+     * @param adjustedRatio 调整后的消耗比例
+     */
+    fun saveMealComparison(comparisonId: Int, adjustedRatio: Double) {
+        viewModelScope.launch {
+            try {
+                val request = com.example.lifehub.data.SaveMealComparisonRequest(
+                    comparisonId = comparisonId,
+                    adjustedRatio = adjustedRatio
+                )
+                val response = RetrofitClient.apiService.saveMealComparison(
+                    comparisonId = comparisonId,
+                    request = request
+                )
+
+                if (response.code == 200) {
+                    Log.d(TAG, "对比结果保存成功: comparisonId=$comparisonId, adjustedRatio=$adjustedRatio")
+                    // 更新本地缓存的对比记录
+                    _currentComparisonRecord.value = _currentComparisonRecord.value?.copy(
+                        consumptionRatio = adjustedRatio,
+                        status = "saved"
+                    )
+                } else {
+                    Log.e(TAG, "保存失败: ${response.message}")
+                }
+            } catch (e: Exception) {
+                Log.e(
+                    TAG, "保存对比结果失败: ${e.message}", e
+                )
+            }
+        }
+    }
 }

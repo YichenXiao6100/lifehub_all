@@ -134,3 +134,16 @@ data class MealComparisonDetailResponse(
     @SerializedName("code") val code: Int,
     @SerializedName("data") val data: MealComparisonHistoryItem?
 )
+
+/** 保存对比结果请求 */
+data class SaveMealComparisonRequest(
+    @SerializedName("comparison_id") val comparisonId: Int,
+    @SerializedName("adjusted_ratio") val adjustedRatio: Double
+)
+
+/** 保存对比结果响应 */
+data class SaveMealComparisonResponse(
+    @SerializedName("code") val code: Int,
+    @SerializedName("message") val message: String?,
+    @SerializedName("data") val data: Map<String, Any>?
+)

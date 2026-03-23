@@ -131,8 +131,12 @@ fun MealComparisonPage(navController: NavController) {
                             afterLocalUri = comparisonRecord?.afterLocalUri,
                             beforeFeatures = comparisonRecord?.beforeFeatures,
                             onRatioAdjusted = { /* 可选：保存用户调整的比例 */ },
-                            onSaveRecord = {
-                                // TODO: 保存到饮食记录
+                            onSaveRecord = { comparisonId, adjustedRatio ->
+                                // POST 请求：保存调整后的比例到后端
+                                foodViewModel.saveMealComparison(
+                                        comparisonId = comparisonId,
+                                        adjustedRatio = adjustedRatio
+                                )
                             },
                             onNewComparison = {
                                 // 重置状态，开始新的对比

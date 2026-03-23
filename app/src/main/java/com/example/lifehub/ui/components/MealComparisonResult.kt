@@ -41,7 +41,7 @@ fun MealComparisonResult(
     afterLocalUri: String? = null,
     beforeFeatures: MealFeatures? = null,
     onRatioAdjusted: ((Double) -> Unit)? = null,
-    onSaveRecord: (() -> Unit)? = null,
+    onSaveRecord: ((Int, Double) -> Unit)? = null,
     onNewComparison: (() -> Unit)? = null
 ) {
     // 可调整的消耗比例（初始为AI识别值）
@@ -119,6 +119,8 @@ fun MealComparisonResult(
 
         // 操作按钮
         ActionButtons(
+            comparisonId = afterMealData.comparisonId,
+            adjustedRatio = adjustedRatio,
             onSaveRecord = onSaveRecord,
             onNewComparison = onNewComparison
         )
@@ -666,24 +668,27 @@ private fun AnalysisCard(analysis: String) {
 /** 操作按钮 */
 @Composable
 private fun ActionButtons(
-    onSaveRecord: (() -> Unit)?,
+    comparisonId: Int,
+    adjustedRatio: Double,
+    onSaveRecord: ((Int, Double) -> Unit)?,
     onNewComparison: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (onSaveRecord != null) {
-            Button(
-                onClick = onSaveRecord,
-                modifier = Modifier.weight(1f).height(52.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
-            ) {
-                Icon(Icons.Default.Save, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("保存记录")
-            }
+        Button(
+            onClick = {
+                // POST 请求保存对比结果到后端
+                onSaveRecord?.invoke(comparisonId, adjustedRatio)
+            },
+            modifier = Modifier.weight(1f).height(52.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+        ) {
+            Icon(Icons.Default.Save, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("保存记录")
         }
 
         if (onNewComparison != null) {

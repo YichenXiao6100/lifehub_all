@@ -131,7 +131,13 @@ fun MealComparisonDetailPage(navController: NavController, comparisonId: Int) {
                         afterLocalUri = null,
                         beforeFeatures = state.item.beforeFeatures,
                         onRatioAdjusted = null,
-                        onSaveRecord = null,
+                        onSaveRecord = { comparisonId, adjustedRatio ->
+                            // POST 请求：保存调整后的比例到后端
+                            foodViewModel.saveMealComparison(
+                                comparisonId = comparisonId,
+                                adjustedRatio = adjustedRatio
+                            )
+                        },
                         onNewComparison = null
                     )
                 }

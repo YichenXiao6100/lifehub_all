@@ -421,6 +421,18 @@ interface ApiService {
                 @Path("comparison_id") comparisonId: Int
         ): com.example.lifehub.data.MealComparisonDetailResponse
 
+        /**
+         * 保存对比结果（更新调整后的比例） POST /api/food/meal/comparison/{comparison_id}/save
+         * @param comparisonId 对比记录ID
+         * @param request 包含调整后比例的请求
+         * @return 保存结果
+         */
+        @POST("/api/food/meal/comparison/{comparison_id}/save")
+        suspend fun saveMealComparison(
+                @Path("comparison_id") comparisonId: Int,
+                @Body request: com.example.lifehub.data.SaveMealComparisonRequest
+        ): com.example.lifehub.data.SaveMealComparisonResponse
+
         // ==================== Phase 56: AI调用日志 ====================
 
         /**
