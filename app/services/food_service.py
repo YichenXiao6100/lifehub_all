@@ -41,7 +41,7 @@ from app.services.meal_comparison_service import meal_comparison_service
 from app.services.recommendation_service import get_recommendation_service
 
 # Initialize AI service
-ai_service = AIService()
+#ai_service = AIService()
 
 UPLOAD_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(__file__))),

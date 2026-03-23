@@ -57,8 +57,8 @@ class AIService:
         """初始化AI服务"""
         # 初始化通义千问（用于行程生成等）
         dashscope_api_key = os.getenv("DASHSCOPE_API_KEY")
-        if not dashscope_api_key:
-            raise ValueError("未设置DASHSCOPE_API_KEY环境变量")
+        #if not dashscope_api_key:
+        #    raise ValueError("未设置DASHSCOPE_API_KEY环境变量")
         dashscope.api_key = dashscope_api_key
         
         # 初始化火山引擎豆包AI（用于菜单识别和菜品分析）
