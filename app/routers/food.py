@@ -310,3 +310,13 @@ async def get_meal_comparison(
     # current_user=Depends(get_current_user)
 ):
     return meal_comparison_service.meal_comparison_service.get_meal_comparison(db, comparison_id)
+
+@router.post("/meal/comparison/{comparison_id}/save")
+async def save_meal_comparison(
+    comparison_id: int,
+    request: dict,
+    db: Session = Depends(get_db),
+    # current_user=Depends(get_current_user)
+):
+    print(request)
+    return await food_service.save_meal_comparison(db, comparison_id, request)

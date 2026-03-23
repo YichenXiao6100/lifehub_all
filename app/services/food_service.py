@@ -18,7 +18,11 @@ from app.crud import (
     meal_comparison_crud,
     menu_recognition_crud,
     user_crud,
+    diet_record_crud
 )
+
+
+from app.db_models.diet_record import DietRecord
 from app.db_models.meal_comparison import MealComparison
 from app.models.food import (
     FoodRequest,
@@ -35,6 +39,7 @@ from app.services.food_ai_service import get_food_ai_service
 from app.services.allergen_service import allergen_service
 from app.services.meal_comparison_service import meal_comparison_service
 from app.services.recommendation_service import get_recommendation_service
+import app.services.diet_record_service
 
 # Initialize AI service
 ai_service = get_food_ai_service()
@@ -363,3 +368,73 @@ async def upload_after_meal_image(
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"餐后图片上传失败: {str(e)}")
+
+
+async def save_meal_comparison(db:Session, comparison_id:int, request:dict):
+    try:
+        comparison = meal_comparison_crud.get_meal_comparison_by_id(db, comparison_id)
+        if not comparison:
+            raise HTTPException(status_code=404, detail=f"对比记录不存在，comparison_id: {comparison_id}")
+        new_comparison=meal_comparison_service.adjust_consumption_ratio(db, comparison, request.get("adjusted_ratio"))
+        # food_name = ", ".join(dish.get("name", "未知菜品") for dish in new_comparison.before_features.get("dishes", []))
+
+        # 假设 new_comparison.before_features 是一个 JSON 字符串
+        before_features_str = new_comparison.before_features
+
+        try:
+            # 将字符串解析为字典
+            before_features = json.loads(before_features_str)
+
+            # 提取 dishes 列表的第一个元素的 name
+            dishes = before_features.get("dishes", [])
+            if dishes and isinstance(dishes, list):
+                first_dish_name = dishes[0].get("name", "未知菜品")
+            else:
+                first_dish_name = "未知菜品"
+        except json.JSONDecodeError:
+            # 如果解析失败，设置默认值
+            first_dish_name = "未知菜品"
+
+        # 输出结果
+        print(first_dish_name)
+
+        # 根据updated_at时间来确定record_date和meal_type
+        if new_comparison.updated_at:
+            updated_time = new_comparison.updated_at
+        else:
+            updated_time = datetime.now()
+
+        if 5 <= updated_time.hour < 11:
+            meal_type = "breakfast"
+        elif 11 <= updated_time.hour < 14:
+            meal_type = "lunch"
+        elif 14 <= updated_time.hour < 17:
+            meal_type = "snack"
+        else:
+            meal_type = "dinner"
+        diet_record = DietRecord(
+            user_id=new_comparison.user_id,
+            food_name=first_dish_name,
+            calories=new_comparison.net_calories,
+            protein=new_comparison.net_protein,
+            fat=new_comparison.net_fat,
+            carbs=new_comparison.net_carbs,
+            meal_type=meal_type,
+            record_date=updated_time.date(),
+        )
+
+        diet_record_crud.create_diet_record(db, diet_record)
+
+
+        return {
+            "code": 200,
+            "message": "保存成功",
+            "data": {
+                "comparison_id": comparison.id,
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"保存失败: {str(e)}")
