@@ -21,7 +21,7 @@ import com.example.lifehub.ui.screen.*
 /** 底部导航栏项目 */
 sealed class BottomNavItem(val screen: Screen, val label: String, val icon: ImageVector) {
     object Home : BottomNavItem(Screen.Home, "首页", Icons.Filled.Home)
-    object Food : BottomNavItem(Screen.Camera, "餐饮", Icons.Filled.Restaurant)
+    object Food : BottomNavItem(Screen.DietCenter, "餐饮", Icons.Filled.Restaurant)
     object Trip : BottomNavItem(Screen.TripPlanning, "运动", Icons.Filled.DirectionsRun)
     object Profile : BottomNavItem(Screen.Profile, "我的", Icons.Filled.Person)
 }
@@ -47,10 +47,10 @@ fun MainNavigation() {
                 val shouldShowBottomBar =
                         currentDestination?.route in
                                 listOf(
-                                        Screen.Home.route,
-                                        Screen.Camera.route,
-                                        Screen.TripPlanning.route,
-                                        Screen.Profile.route
+                                    Screen.Home.route,
+                                    Screen.DietCenter.route,
+                                    Screen.TripPlanning.route,
+                                    Screen.Profile.route
                                 )
 
                 if (shouldShowBottomBar) {
@@ -104,6 +104,8 @@ fun MainNavigation() {
         ) {
             composable(Screen.Home.route) { HomePage(navController = navController) }
 
+
+            composable(Screen.DietCenter.route) { DietCenterPage(navController = navController) }
             composable(Screen.Camera.route) { CameraPage(navController = navController) }
 
             composable(Screen.NutritionDetail.route) { backStackEntry ->

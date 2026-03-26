@@ -2,6 +2,8 @@ package com.example.lifehub.navigation
 
 /** 应用页面路由定义 */
 sealed class Screen(val route: String) {
+        // 饮食中心页面
+        object DietCenter : Screen("diet_center")
     object Home : Screen("home")
     object Camera : Screen("camera")
     object NutritionDetail : Screen("nutrition_detail/{dishName}") {
