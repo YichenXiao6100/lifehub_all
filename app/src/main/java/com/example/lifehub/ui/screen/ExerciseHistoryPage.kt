@@ -8,8 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,8 +29,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.lifehub.data.*
+import com.example.lifehub.network.RetrofitClient
 import com.example.lifehub.ui.theme.*
+import com.example.lifehub.ui.components.AMapComposeView
+import com.example.lifehub.ui.components.LatLngPoint
+import com.example.lifehub.ui.components.PolylineData
 import com.example.lifehub.viewmodel.ExerciseViewModel
+import kotlinx.coroutines.launch
 
 /**
  * 运动历史记录页面 - Phase 49
@@ -52,12 +59,15 @@ fun ExerciseHistoryPage(
     val userId = UserSession.getUserId()
     val historyState by exerciseViewModel.historyState.collectAsState()
     val detailState by exerciseViewModel.detailState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     // 筛选条件
     var selectedDate by remember { mutableStateOf<String?>(null) }
     var selectedType by remember { mutableStateOf<String?>(null) }
     var showFilterPanel by remember { mutableStateOf(false) }
     var showDetailDialog by remember { mutableStateOf(false) }
+    var pendingDeleteRecord by remember { mutableStateOf<ExerciseRecordResponseData?>(null) }
 
     // 加载运动历史记录
     LaunchedEffect(userId, selectedDate, selectedType) {
@@ -71,6 +81,7 @@ fun ExerciseHistoryPage(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("运动历史", fontWeight = FontWeight.Bold) },
@@ -156,6 +167,9 @@ fun ExerciseHistoryPage(
                                     exerciseViewModel.loadExerciseDetail(record.id, it)
                                     showDetailDialog = true
                                 }
+                            },
+                            onDeleteClick = { record ->
+                                pendingDeleteRecord = record
                             }
                         )
                     }
@@ -185,6 +199,51 @@ fun ExerciseHistoryPage(
             onDismiss = {
                 showDetailDialog = false
                 exerciseViewModel.resetDetailState()
+            }
+        )
+    }
+
+    pendingDeleteRecord?.let { record ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRecord = null },
+            title = { Text("删除运动记录") },
+            text = { Text("确认删除这条${ExerciseTypeUtils.getTypeLabel(record.exerciseType)}记录吗？删除后不可恢复。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val uid = userId
+                        if (uid == null) {
+                            pendingDeleteRecord = null
+                            return@TextButton
+                        }
+                        scope.launch {
+                            runCatching {
+                                RetrofitClient.apiService.deleteExerciseRecord(record.id, uid)
+                            }.onSuccess { resp ->
+                                if (resp.code == 200) {
+                                    exerciseViewModel.loadExerciseHistory(
+                                        userId = uid,
+                                        exerciseDate = selectedDate,
+                                        exerciseType = selectedType
+                                    )
+                                    snackbarHostState.showSnackbar("记录已删除")
+                                } else {
+                                    snackbarHostState.showSnackbar(resp.message ?: "删除失败")
+                                }
+                            }.onFailure {
+                                snackbarHostState.showSnackbar(it.message ?: "删除失败")
+                            }
+                        }
+                        pendingDeleteRecord = null
+                    }
+                ) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRecord = null }) {
+                    Text("取消")
+                }
             }
         )
     }
@@ -315,7 +374,8 @@ private fun FilterPanel(
 private fun ExerciseHistoryList(
     records: List<ExerciseRecordResponseData>,
     total: Int,
-    onRecordClick: (ExerciseRecordResponseData) -> Unit
+    onRecordClick: (ExerciseRecordResponseData) -> Unit,
+    onDeleteClick: (ExerciseRecordResponseData) -> Unit
 ) {
     // 按日期分组
     val groupedRecords = records.groupBy { it.exerciseDate }
@@ -346,7 +406,8 @@ private fun ExerciseHistoryList(
             items(dayRecords, key = { it.id }) { record ->
                 ExerciseRecordCard(
                     record = record,
-                    onClick = { onRecordClick(record) }
+                    onClick = { onRecordClick(record) },
+                    onDelete = { onDeleteClick(record) }
                 )
             }
         }
@@ -436,7 +497,8 @@ private fun SummaryItem(value: String, label: String, color: Color) {
 @Composable
 private fun ExerciseRecordCard(
     record: ExerciseRecordResponseData,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDelete: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -538,13 +600,22 @@ private fun ExerciseRecordCard(
                 }
             }
 
-            // 右侧箭头
-            Icon(
-                Icons.Default.ChevronRight,
-                contentDescription = "查看详情",
-                tint = TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = "删除记录",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = "查看详情",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -600,7 +671,8 @@ private fun ExerciseDetailDialog(
             TextButton(onClick = onDismiss) {
                 Text("关闭")
             }
-        }
+        },
+        modifier = Modifier.fillMaxWidth(0.95f)
     )
 }
 
@@ -610,7 +682,10 @@ private fun ExerciseDetailDialog(
 @Composable
 private fun ExerciseDetailContent(record: ExerciseRecordResponseData) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 600.dp)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 运动类型和日期
@@ -658,6 +733,13 @@ private fun ExerciseDetailContent(record: ExerciseRecordResponseData) {
                     DetailRow("平均速度", String.format("%.1f km/h", speed))
                 }
             }
+        }
+
+        // 轨迹地图（如果有轨迹数据）
+        record.routeData?.let { routeDataJson ->
+            Divider(color = Color(0xFFF0F0F0))
+            Text("运动轨迹", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+            TraceMapPreview(routeDataJson = routeDataJson, modifier = Modifier.fillMaxWidth())
         }
 
         // 计划对比
@@ -861,7 +943,66 @@ private fun getAchievementColor(achievement: Double): Color {
     return when {
         achievement >= 100 -> Color(0xFF10B981)
         achievement >= 80 -> VitalOrange
-        achievement >= 50 -> Color(0xFFF59E0B)
+        achievement >= 50 -> Color(0xFFFE9E0B)
         else -> Color(0xFFEF4444)
+    }
+}
+
+/**
+ * 轨迹地图预览
+ * 解析并显示运动轨迹
+ */
+@Composable
+private fun TraceMapPreview(routeDataJson: String, modifier: Modifier = Modifier) {
+    val trackPoints = remember {
+        try {
+            // 解析 JSON 为轨迹点列表
+            val gson = com.google.gson.Gson()
+            val type = object : com.google.gson.reflect.TypeToken<List<Map<String, Any>>>() {}.type
+            val points: List<Map<String, Any>> = gson.fromJson(routeDataJson, type)
+            points.map { point ->
+                LatLngPoint(
+                    latitude = (point["latitude"] as? Number)?.toDouble() ?: 0.0,
+                    longitude = (point["longitude"] as? Number)?.toDouble() ?: 0.0
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    if (trackPoints.isEmpty()) {
+        Box(
+            modifier = modifier
+                .height(100.dp)
+                .background(Color(0xFFF5F5F5), shape = RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("暂无轨迹数据", color = TextSecondary, fontSize = 12.sp)
+        }
+        return
+    }
+
+    // 计算地图中心和缩放级别
+    val centerLat = trackPoints.map { it.latitude }.average()
+    val centerLng = trackPoints.map { it.longitude }.average()
+
+    Box(modifier = modifier.height(250.dp)) {
+        AMapComposeView(
+            modifier = Modifier.fillMaxSize(),
+            initialLatitude = centerLat,
+            initialLongitude = centerLng,
+            initialZoom = 16f,
+            showLocation = true,
+            polylines = remember(trackPoints) {
+                listOf(
+                    PolylineData(
+                        points = trackPoints,
+                        color = android.graphics.Color.parseColor("#4ADE80"),
+                        width = 10f
+                    )
+                )
+            }
+        )
     }
 }

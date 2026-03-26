@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.compose.ui.platform.LocalContext
+import com.example.lifehub.data.UserSession
 import com.example.lifehub.data.WeatherData
 import com.example.lifehub.network.RetrofitClient
 import com.example.lifehub.navigation.Screen
@@ -53,8 +55,12 @@ fun TripDetailPage(
         navController: NavController,
         tripViewModel: TripViewModel = viewModel()
 ) {
+        val context = LocalContext.current
+        UserSession.init(context)
+        val userId = UserSession.getUserId()
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
+        var showDeleteDialog by remember { mutableStateOf(false) }
 
         // 从ViewModel获取行程数据
         LaunchedEffect(tripId) { tripId.toIntOrNull()?.let { tripViewModel.getTripDetail(it) } }
@@ -153,6 +159,15 @@ fun TripDetailPage(
                                                 onEditClick = {
                                                         coroutineScope.launch {
                                                                 snackbarHostState.showSnackbar("计划编辑功能开发中，敬请期待")
+                                                        }
+                                                },
+                                                onDeleteClick = {
+                                                        if (userId == null) {
+                                                                coroutineScope.launch {
+                                                                        snackbarHostState.showSnackbar("请先登录")
+                                                                }
+                                                        } else {
+                                                                showDeleteDialog = true
                                                         }
                                                 }
                                         )
@@ -273,6 +288,50 @@ fun TripDetailPage(
 
                                                 // 行程时间轴
                                         }
+                                }
+
+                                if (showDeleteDialog) {
+                                        AlertDialog(
+                                                onDismissRequest = { showDeleteDialog = false },
+                                                title = { Text("删除运动计划") },
+                                                text = { Text("确认删除该计划吗？删除后无法恢复。") },
+                                                confirmButton = {
+                                                        TextButton(
+                                                                onClick = {
+                                                                        val uid = userId
+                                                                        val pid = tripId.toIntOrNull()
+                                                                        if (uid == null || pid == null) {
+                                                                                showDeleteDialog = false
+                                                                                return@TextButton
+                                                                        }
+                                                                        coroutineScope.launch {
+                                                                                runCatching {
+                                                                                        withContext(Dispatchers.IO) {
+                                                                                                RetrofitClient.apiService.deleteTripPlan(pid, uid)
+                                                                                        }
+                                                                                }.onSuccess { resp ->
+                                                                                        if (resp.code == 200) {
+                                                                                                snackbarHostState.showSnackbar("计划已删除")
+                                                                                                navController.popBackStack()
+                                                                                        } else {
+                                                                                                snackbarHostState.showSnackbar(resp.message ?: "删除失败")
+                                                                                        }
+                                                                                }.onFailure {
+                                                                                        snackbarHostState.showSnackbar(it.message ?: "删除失败")
+                                                                                }
+                                                                        }
+                                                                        showDeleteDialog = false
+                                                                }
+                                                        ) {
+                                                                Text("删除", color = MaterialTheme.colorScheme.error)
+                                                        }
+                                                },
+                                                dismissButton = {
+                                                        TextButton(onClick = { showDeleteDialog = false }) {
+                                                                Text("取消")
+                                                        }
+                                                }
+                                        )
                                 }
                         }
                 }
@@ -469,7 +528,8 @@ private fun TripDetailHeader(
         title: String,
         onBackClick: () -> Unit,
         onDownloadClick: () -> Unit,
-        onEditClick: () -> Unit
+        onEditClick: () -> Unit,
+        onDeleteClick: () -> Unit
 ) {
         TopAppBar(
                 title = {
@@ -531,6 +591,23 @@ private fun TripDetailHeader(
                                                 imageVector = Icons.Default.Edit,
                                                 contentDescription = "编辑",
                                                 tint = VitalOrange
+                                        )
+                                }
+                        }
+                        IconButton(onClick = onDeleteClick) {
+                                Box(
+                                        modifier =
+                                                Modifier.size(36.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                                ErrorRed.copy(alpha = 0.15f)
+                                                        ),
+                                        contentAlignment = Alignment.Center
+                                ) {
+                                        Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = "删除计划",
+                                                tint = ErrorRed
                                         )
                                 }
                         }

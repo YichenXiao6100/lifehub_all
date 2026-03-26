@@ -79,6 +79,11 @@ fun ExerciseTrackingPage(
         exerciseViewModel.fetchInitialLocation()
     }
 
+    // 进入追踪页后，如果有关联计划则拉取规划路线用于偏航检测
+    LaunchedEffect(planId) {
+        planId?.let { exerciseViewModel.loadPlannedRouteByPlanId(it) }
+    }
+
     // 轨迹线数据
     val polylines = remember(trackingData.trackPoints) {
         if (trackingData.trackPoints.size >= 2) {

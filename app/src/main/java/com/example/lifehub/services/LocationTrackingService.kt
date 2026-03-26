@@ -7,6 +7,7 @@ import android.location.Location
 import android.os.Looper
 import androidx.core.app.ActivityCompat
 import com.example.lifehub.data.TrackPoint
+import com.example.lifehub.utils.CoordinateTransformUtils
 import com.google.android.gms.location.*
 
 /**
@@ -126,9 +127,13 @@ class LocationTrackingService(
      * 将Android Location转换为TrackPoint
      */
     private fun locationToTrackPoint(location: Location): TrackPoint {
-        return TrackPoint(
+        val gcjPoint = CoordinateTransformUtils.wgs84ToGcj02(
             latitude = location.latitude,
-            longitude = location.longitude,
+            longitude = location.longitude
+        )
+        return TrackPoint(
+            latitude = gcjPoint.latitude,
+            longitude = gcjPoint.longitude,
             altitude = location.altitude,
             speed = location.speed,
             timestamp = location.time

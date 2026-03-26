@@ -138,6 +138,18 @@ interface ApiService {
                 @Query("limit") limit: Int = 3
         ): TripListResponse
 
+        /**
+         * 删除行程计划 DELETE /api/trip/{plan_id}
+         * @param planId 行程计划ID
+         * @param userId 用户ID（权限校验）
+         * @return 删除结果
+         */
+        @DELETE("/api/trip/{plan_id}")
+        suspend fun deleteTripPlan(
+                @Path("plan_id") planId: Int,
+                @Query("userId") userId: Int
+        ): ApiResponse
+
         // ==================== 用户中心服务 ====================
 
         /**
@@ -340,6 +352,18 @@ interface ApiService {
                 @Path("record_id") recordId: Int,
                 @Query("userId") userId: Int
         ): ExerciseRecordDetailResponse
+
+        /**
+         * 删除运动记录 DELETE /api/exercise/record/{record_id}
+         * @param recordId 运动记录ID
+         * @param userId 用户ID（权限校验）
+         * @return 删除结果
+         */
+        @DELETE("/api/exercise/record/{record_id}")
+        suspend fun deleteExerciseRecord(
+                @Path("record_id") recordId: Int,
+                @Query("userId") userId: Int
+        ): ApiResponse
 
         // ==================== 健康目标达成率服务 (Phase 48) ====================
 

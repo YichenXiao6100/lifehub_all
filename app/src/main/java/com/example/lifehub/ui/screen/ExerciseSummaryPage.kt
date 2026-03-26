@@ -160,12 +160,15 @@ fun ExerciseSummaryPage(
                     } catch (e: Exception) { null }
                     if (userId != null) {
                         val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+                        // 获取轨迹数据（已转换为 GCJ-02）
+                        val routeData = exerciseViewModel.getRouteDataJson()
                         exerciseViewModel.saveExerciseRecord(
                             userId = userId,
                             actualCalories = calories,
                             actualDuration = durationMinutes,
                             distance = if (distance > 0) distance else null,
                             exerciseDate = today,
+                            routeData = routeData,
                             plannedCalories = null,
                             plannedDuration = null
                         )

@@ -12,6 +12,7 @@ import com.example.lifehub.data.ExerciseHistoryState
 import com.example.lifehub.data.ExerciseTrackingData
 import com.example.lifehub.data.ExerciseTrackingState
 import com.example.lifehub.data.ExerciseTrackingUtils
+import com.example.lifehub.data.GenerateRoutesRequest
 import com.example.lifehub.data.SaveExerciseState
 import com.example.lifehub.data.TrackPoint
 import com.example.lifehub.network.RetrofitClient
@@ -124,6 +125,11 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         ensureLocationService()
         exerciseType = type
         planId = associatedPlanId
+        if (associatedPlanId == null) {
+            plannedRoutePoints = emptyList()
+            deviationTracker = null
+            _routeDeviationState.value = RouteDeviationState.Normal
+        }
         trackPoints.clear()
         startTime = System.currentTimeMillis()
         pausedDuration = 0L
@@ -196,6 +202,9 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         trackPoints.clear()
         startTime = 0L
         pausedDuration = 0L
+        plannedRoutePoints = emptyList()
+        deviationTracker = null
+        _routeDeviationState.value = RouteDeviationState.Normal
         _trackingState.value = ExerciseTrackingState.Idle
         _trackingData.value = ExerciseTrackingData()
         _currentLocation.value = null
@@ -318,7 +327,8 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         endedAt: String? = null,
         plannedCalories: Double? = null,
         plannedDuration: Int? = null,
-        notes: String? = null
+        notes: String? = null,
+        routeData: String? = null
     ) {
         viewModelScope.launch {
             _saveState.value = SaveExerciseState.Saving
@@ -330,6 +340,7 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
                     actualCalories = actualCalories,
                     actualDuration = actualDuration,
                     distance = distance,
+                    routeData = routeData,
                     exerciseDate = exerciseDate,
                     startedAt = startedAt,
                     endedAt = endedAt,
@@ -661,6 +672,41 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
+     * 根据计划ID拉取规划路线并用于偏航检测
+     */
+    fun loadPlannedRouteByPlanId(targetPlanId: Int) {
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.apiService.generateRoutes(
+                    GenerateRoutesRequest(
+                        planId = targetPlanId,
+                        forceRegenerate = false,
+                        startLat = null,
+                        startLng = null,
+                        targetCalories = null,
+                        maxTimeMinutes = 60,
+                        exerciseType = null,
+                        weightKg = null
+                    )
+                )
+                val waypoints = response.data
+                    ?.routes
+                    ?.firstOrNull()
+                    ?.waypoints
+                    ?.sortedBy { it.order }
+                    ?.map { it.lat to it.lng }
+                    ?.distinct()
+                    ?: emptyList()
+                if (waypoints.size >= 2) {
+                    setPlannedRouteFromPairs(waypoints)
+                }
+            } catch (_: Exception) {
+                // 路线获取失败时保持静默，不阻塞正常运动追踪
+            }
+        }
+    }
+
+    /**
      * 检测路线偏离 - Phase 52
      *
      * 在每次位置更新时调用，检测当前位置是否偏离规划路线。
@@ -731,6 +777,34 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
      * 是否有规划路线（用于UI判断是否显示偏离检测功能）- Phase 52
      */
     fun hasPlannedRoute(): Boolean = plannedRoutePoints.size >= 2
+
+    /**
+     * 获取轨迹点数据的 JSON 序列化字符串 - Phase 27
+     * 用于保存运动记录时附带轨迹数据
+     *
+     * @return JSON 格式的轨迹点数据，如果没有轨迹点则返回 null
+     */
+    fun getRouteDataJson(): String? {
+        if (trackPoints.isEmpty()) return null
+
+        // 将轨迹点转换为 JSON 友好的格式
+        val points = trackPoints.map { point ->
+            mapOf(
+                "latitude" to point.latitude,
+                "longitude" to point.longitude,
+                "altitude" to point.altitude,
+                "speed" to point.speed,
+                "timestamp" to point.timestamp
+            )
+        }
+
+        return try {
+            // 直接序列化为 JSON 字符串
+            com.google.gson.Gson().toJson(points)
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     override fun onCleared() {
         super.onCleared()
