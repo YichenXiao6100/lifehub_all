@@ -349,19 +349,36 @@ def get_home_trips(db: Session, user_id: int, limit: int = 3) -> TripListRespons
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取首页行程失败: {str(e)}")
 
-def delete_trip_by_id(db:Session,plan_id:int):
+def delete_trip_by_id(db: Session, plan_id: int, user_id: int):
     try:
-        trip_plan=trip_plan_crud.get_trip_plan_by_id(db,plan_id)
+        trip_plan = trip_plan_crud.get_trip_plan_by_id(db, plan_id)
         if not trip_plan:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=f'运动计划不存在,plan_id:{plan_id}')
-        result=trip_plan_crud.delete_trip_plans_by_id(db,plan_id)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"运动计划不存在, plan_id: {plan_id}",
+            )
+
+        if trip_plan.user_id != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权限删除该运动计划",
+            )
+
+        deleted_count = trip_plan_crud.delete_trip_plans_by_id(db, plan_id)
+        db.commit()
         return {
-            "msg":"success",
-            "code":200,
-            "data":result
+            "code": 200,
+            "message": "删除成功",
+            "data": {"deleted": deleted_count},
         }
-    except Exception as e :
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,detail=f'删除行程失败：{str(e)}')
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"删除行程失败: {str(e)}",
+        )
 
 
 

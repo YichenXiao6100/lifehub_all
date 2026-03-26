@@ -1,7 +1,7 @@
 """
 行程相关API路由
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from typing import Optional, List
 from app.models.trip import (
@@ -98,8 +98,18 @@ async def get_home_trips(
     return trip_service.get_home_trips(db, userId, limit)
 
 @router.delete("/{plan_id}")
-async def delete_trip_plan(plan_id : int,db=Depends(get_db)):
-    return trip_service.delete_trip_by_id(db,plan_id)
+async def delete_trip_plan(
+    plan_id: int,
+    userId: int = Query(..., description="用户ID（用于权限校验）", gt=0),
+    db: Session = Depends(get_db),
+):
+    """
+    删除行程计划
+
+    - **plan_id**: 行程计划ID
+    - **userId**: 用户ID（用于权限校验）
+    """
+    return trip_service.delete_trip_by_id(db, plan_id, userId)
 
 
 # ==================== Phase 32: 天气动态调整 Plan B 接口 ====================
