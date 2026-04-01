@@ -99,9 +99,10 @@ fun MainNavigation() {
     ) { innerPadding ->
         NavHost(
                 navController = navController,
-                startDestination = Screen.Home.route,
+                startDestination = Screen.Splash.route,
                 modifier = Modifier.padding(innerPadding)
         ) {
+            composable(Screen.Splash.route) { SplashPage(navController) }
             composable(Screen.Home.route) { HomePage(navController = navController) }
 
 
@@ -127,11 +128,11 @@ fun MainNavigation() {
             composable(Screen.Profile.route) { ProfilePage(navController = navController) }
 
             composable(Screen.TodayDietRecords.route) {
-                TodayDietRecordsPage(navController = navController)
+                DietRecordsMergedPage(navController = navController)
             }
 
             composable(Screen.AllDietRecords.route) {
-                AllDietRecordsPage(navController = navController)
+                DietRecordsMergedPage(navController = navController)
             }
 
             composable(Screen.Login.route) {

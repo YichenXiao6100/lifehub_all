@@ -30,7 +30,7 @@ val GlassBorderLight = Color(0x99FFFFFF) // 浅色玻璃边框
 val GlassBorderDark = Color(0x40FFFFFF) // 暗色玻璃边框
 
 // 文字颜色 - 层次分明
-val TextPrimary = Color(0xFF1E293B) // 主文字：深灰蓝
+val TextPrimary = Color(0xFF525E70) // 主文字：深灰蓝
 val TextSecondary = Color(0xFF64748B) // 次要文字：灰蓝
 val TextTertiary = Color(0xFF94A3B8) // 第三级文字：浅灰蓝
 val TextOnPrimary = Color(0xFFFFFFFF) // 主色上的文字：白色

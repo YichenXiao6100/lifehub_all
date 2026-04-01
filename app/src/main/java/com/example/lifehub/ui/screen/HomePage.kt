@@ -1,27 +1,46 @@
 package com.example.lifehub.ui.screen
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Fastfood
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,807 +48,269 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
-import com.example.lifehub.ui.components.GlassCard
-import com.example.lifehub.ui.theme.*
+import com.example.lifehub.viewmodel.DietRecordsState
 import com.example.lifehub.viewmodel.FoodViewModel
+import com.example.lifehub.viewmodel.HomeTripsState
 import com.example.lifehub.viewmodel.TripViewModel
 
-/** 首页 - 应用主入口 包含快速操作、今日饮食摘要、近期运动计划卡片 */
 @Composable
 fun HomePage(
         navController: NavController,
         tripViewModel: TripViewModel = viewModel(),
         foodViewModel: FoodViewModel = viewModel()
 ) {
-        // 检查登录状态
-        val isLoggedIn =
-                try {
-                        UserSession.isLoggedIn()
-                } catch (e: Exception) {
-                        false
-                }
+    val isLoggedIn =
+            try {
+                UserSession.isLoggedIn()
+            } catch (e: Exception) {
+                false
+            }
 
-        // 获取用户ID（仅在已登录时）
-        val userId =
-                try {
-                        UserSession.getUserId()
-                } catch (e: Exception) {
-                        null
-                }
+    val userId =
+            try {
+                UserSession.getUserId()
+            } catch (e: Exception) {
+                null
+            }
 
-        // 仅在已登录时加载首页行程和今日饮食记录
-        LaunchedEffect(isLoggedIn, userId) {
-                if (isLoggedIn && userId != null) {
-                        try {
-                                tripViewModel.getHomeTrips(userId, limit = 3)
-                                foodViewModel.getTodayDietRecords(userId)
-                        } catch (e: Exception) {
-                                // 静默处理错误，避免崩溃
-                        }
+    LaunchedEffect(isLoggedIn, userId) {
+        if (isLoggedIn && userId != null) {
+            tripViewModel.getHomeTrips(userId, limit = 3)
+            foodViewModel.getTodayDietRecords(userId)
+        }
+    }
+
+    val homeTripsState by tripViewModel.homeTripsState.collectAsState()
+    val todayDietRecordsState by foodViewModel.todayDietRecordsState.collectAsState()
+
+    val totalCalories =
+            remember(todayDietRecordsState) {
+                when (val state = todayDietRecordsState) {
+                    is DietRecordsState.Success -> state.records.values.flatten().sumOf { it.calories }
+                    else -> 0.0
                 }
+            }
+    val remainingCalories = (2117.0 - totalCalories).coerceAtLeast(0.0)
+    val todayDate = remember { java.time.LocalDate.now().toString().replace("-", "年").replaceFirst("年", "年") }
+
+    Column(
+            modifier =
+                    Modifier.fillMaxSize()
+                            .background(Color(0xFFF3F6F8))
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+    ) {
+        Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = CircleShape, color = Color(0xFFE9EEF2), modifier = Modifier.size(38.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFF4C5A67))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeaderCircleIcon(Icons.Default.CalendarMonth)
+                HeaderCircleIcon(Icons.Default.GridView)
+                HeaderCircleIcon(Icons.Default.Notifications)
+            }
         }
 
-        val homeTripsState by tripViewModel.homeTripsState.collectAsState()
-        val todayDietRecordsState by foodViewModel.todayDietRecordsState.collectAsState()
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // 计算今日营养统计
-        val nutritionStats =
-                remember(todayDietRecordsState) {
-                        when (val state = todayDietRecordsState) {
-                                is com.example.lifehub.viewmodel.DietRecordsState.Success -> {
-                                        // 获取今日的记录（通常只有一条日期记录）
-                                        val todayRecords = state.records.values.flatten()
-
-                                        // 计算总和
-                                        val totalProtein =
-                                                todayRecords
-                                                        .fold(0.0) { acc, record ->
-                                                                acc + record.protein
-                                                        }
-                                                        .toFloat()
-                                        val totalFat =
-                                                todayRecords
-                                                        .fold(0.0) { acc, record ->
-                                                                acc + record.fat
-                                                        }
-                                                        .toFloat()
-                                        val totalCarbs =
-                                                todayRecords
-                                                        .fold(0.0) { acc, record ->
-                                                                acc + record.carbs
-                                                        }
-                                                        .toFloat()
-
-                                        // 设置目标值（可以根据用户偏好调整，这里使用默认值）
-                                        val targetProtein = 80f // 80g蛋白质
-                                        val targetFat = 60f // 60g脂肪
-                                        val targetCarbs = 200f // 200g碳水化合物
-
-                                        Triple(
-                                                totalProtein / targetProtein.coerceAtLeast(1f),
-                                                totalFat / targetFat.coerceAtLeast(1f),
-                                                totalCarbs / targetCarbs.coerceAtLeast(1f)
-                                        )
-                                }
-                                else -> Triple(0f, 0f, 0f)
-                        }
+        Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF24C0CD))
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("今日健康概览", color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp)
+                        Text(
+                                text = String.format("%.0f", remainingCalories),
+                                color = Color.White,
+                                fontSize = 52.sp,
+                                fontWeight = FontWeight.Black
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("剩余热量(千卡)", color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp)
+                        Text(todayDate, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    }
                 }
-        val scrollState = rememberScrollState()
 
-        // 动画效果
-        val infiniteTransition = rememberInfiniteTransition(label = "greeting")
-        val greetingAlpha by
-                infiniteTransition.animateFloat(
-                        initialValue = 0.8f,
-                        targetValue = 1f,
-                        animationSpec =
-                                infiniteRepeatable(
-                                        animation = tween(2000),
-                                        repeatMode = RepeatMode.Reverse
-                                ),
-                        label = "greetingAlpha"
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                        "饮食摄入 ${totalCalories.toInt()} 千卡 · 推荐 2117 千卡",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.sp
                 )
-
-        // 获取当前时间段的问候语
-        val greeting = remember {
-                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                when {
-                        hour < 6 -> "夜深了"
-                        hour < 9 -> "早上好"
-                        hour < 12 -> "上午好"
-                        hour < 14 -> "中午好"
-                        hour < 18 -> "下午好"
-                        hour < 22 -> "晚上好"
-                        else -> "夜深了"
-                }
+            }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
-                // 渐变背景
-                Box(
-                        modifier =
-                                Modifier.fillMaxSize()
-                                        .background(
-                                                brush = HomeBackgroundGradient
-                                        )
-                )
+        Spacer(modifier = Modifier.height(14.dp))
 
-                Column(
-                        modifier =
-                                Modifier.fillMaxSize()
-                                        .verticalScroll(scrollState)
-                                        .padding(horizontal = 20.dp)
-                                        .padding(top = 16.dp, bottom = 24.dp)
-                ) {
-                        // 顶部问候语
-                        Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                        ) {
-                                Column {
-                                        Text(
-                                                text = greeting,
-                                                fontSize = 26.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimary.copy(alpha = greetingAlpha)
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                                text = "开启健康美好的一天",
-                                                fontSize = 14.sp,
-                                                color = TextSecondary
-                                        )
-                                }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            SmallInfoCard(
+                    modifier = Modifier.weight(1f),
+                    title = "饮食记录",
+                    value = when (todayDietRecordsState) {
+                        is DietRecordsState.Success ->
+                                (todayDietRecordsState as DietRecordsState.Success).records.values.flatten().size
+                                        .toString()
+                        else -> "0"
+                    },
+                    icon = Icons.Default.Fastfood
+            )
+            SmallInfoCard(
+                    modifier = Modifier.weight(1f),
+                    title = "运动计划",
+                    value = when (homeTripsState) {
+                        is HomeTripsState.Success -> (homeTripsState as HomeTripsState.Success).trips.size.toString()
+                        else -> "0"
+                    },
+                    icon = Icons.Default.DirectionsRun
+            )
+        }
 
-                                // 通知按钮
-                                GlassCard(
-                                        modifier = Modifier.size(44.dp),
-                                        shape = CircleShape,
-                                        elevation = 8.dp
-                                ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                        Icons.Default.Notifications,
-                                                        contentDescription = "通知",
-                                                        tint = ForestGreenDark,
-                                                        modifier = Modifier.size(22.dp)
-                                                )
-                                        }
-                                }
-                        }
+        Spacer(modifier = Modifier.height(16.dp))
 
-                        Spacer(modifier = Modifier.height(24.dp))
+        SectionTitle("快捷入口")
+        Spacer(modifier = Modifier.height(10.dp))
 
-                        // 主任务与次任务
-                        Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                                QuickActionCard(
-                                        modifier = Modifier.weight(1f),
-                                        icon = Icons.Default.CameraAlt,
-                                        title = "拍菜单",
-                                        subtitle = "智能识别营养",
-                                        gradientColors = listOf(CoralPink, VitalOrangeLight),
-                                        onClick = { navController.navigate(Screen.Camera.route) }
-                                )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            ActionTile(
+                    modifier = Modifier.weight(1f),
+                    title = "菜单识别",
+                    subtitle = "拍照识别营养",
+                    icon = Icons.Default.Fastfood,
+                    onClick = { navController.navigate(Screen.Camera.route) }
+            )
+            ActionTile(
+                    modifier = Modifier.weight(1f),
+                    title = "AI运动",
+                    subtitle = "智能对话规划",
+                    icon = Icons.Default.Timeline,
+                    onClick = { navController.navigate(Screen.TripPlanning.route) }
+            )
+        }
 
-                                QuickActionCard(
-                                        modifier = Modifier.weight(1f),
-                                        icon = Icons.Default.DirectionsRun,
-                                        title = "运动规划",
-                                        subtitle = "AI生成计划",
-                                        gradientColors = listOf(ForestGreen, ForestGreenLight),
-                                        onClick = {
-                                                navController.navigate(Screen.TripPlanning.route)
-                                        }
-                                )
-                        }
+        Spacer(modifier = Modifier.height(16.dp))
 
-                        Spacer(modifier = Modifier.height(12.dp))
-                        GlassCard(
-                                modifier = Modifier.fillMaxWidth(),
+        SectionTitle("最近计划")
+        Spacer(modifier = Modifier.height(10.dp))
+
+        when (val state = homeTripsState) {
+            is HomeTripsState.Success -> {
+                if (state.trips.isEmpty()) {
+                    EmptyHintCard("暂无计划，点击 AI 运动开始生成")
+                } else {
+                    state.trips.forEach { trip ->
+                        Surface(
+                                modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 10.dp)
+                                        .clickable {
+                                            navController.navigate(
+                                                    Screen.TripDetail.createRoute(trip.tripId.toString())
+                                            )
+                                        },
                                 shape = RoundedCornerShape(16.dp),
-                                elevation = 8.dp
+                                color = Color.White
                         ) {
-                                Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                        Text(
-                                                text = "更多工具",
-                                                color = TextSecondary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium
-                                        )
-                                        TextButton(onClick = { navController.navigate(Screen.MealComparison.route) }) {
-                                                Text("餐前餐后对比", fontSize = 12.sp)
-                                        }
-                                        TextButton(onClick = { navController.navigate(Screen.Recommendation.route) }) {
-                                                Text("智能推荐", fontSize = 12.sp)
-                                        }
-                                }
-                        }
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        // 今日饮食卡片
-                        GlassCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                elevation = 12.dp
-                        ) {
-                                Column(modifier = Modifier.padding(18.dp)) {
-                                        Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                                Row(
-                                                        verticalAlignment =
-                                                                Alignment.CenterVertically
-                                                ) {
-                                                        Box(
-                                                                modifier =
-                                                                        Modifier.size(32.dp)
-                                                                                .clip(
-                                                                                        RoundedCornerShape(
-                                                                                                8.dp
-                                                                                        )
-                                                                                )
-                                                                                .background(
-                                                                                        ForestGreenLight
-                                                                                                .copy(
-                                                                                                        alpha =
-                                                                                                                0.3f
-                                                                                                )
-                                                                                ),
-                                                                contentAlignment = Alignment.Center
-                                                        ) {
-                                                                Icon(
-                                                                        Icons.Default.Restaurant,
-                                                                        contentDescription = null,
-                                                                        tint = ForestGreenDark,
-                                                                        modifier =
-                                                                                Modifier.size(18.dp)
-                                                                )
-                                                        }
-                                                        Spacer(modifier = Modifier.width(10.dp))
-                                                        Text(
-                                                                text = "今日饮食",
-                                                                fontSize = 16.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = TextPrimary
-                                                        )
-                                                }
-                                                Text(
-                                                        text = "查看详情 →",
-                                                        fontSize = 12.sp,
-                                                        color = ForestGreen,
-                                                        fontWeight = FontWeight.Medium,
-                                                        modifier =
-                                                                Modifier.clickable {
-                                                                        navController.navigate(
-                                                                                com.example.lifehub
-                                                                                        .navigation
-                                                                                        .Screen
-                                                                                        .TodayDietRecords
-                                                                                        .route
-                                                                        )
-                                                                }
-                                                )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(16.dp))
-
-                                        // 营养进度条
-                                        NutritionProgressBar(
-                                                "蛋白质",
-                                                nutritionStats.first.coerceIn(0f, 1f),
-                                                ProteinColor
-                                        )
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        NutritionProgressBar(
-                                                "脂肪",
-                                                nutritionStats.second.coerceIn(0f, 1f),
-                                                FatColor
-                                        )
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        NutritionProgressBar(
-                                                "碳水",
-                                                nutritionStats.third.coerceIn(0f, 1f),
-                                                CarbsColor
-                                        )
-                                }
-                        }
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        // 近期运动计划卡片
-                        if (!isLoggedIn) {
-                                // 未登录状态：显示提示卡片
-                                GlassCard(
-                                        modifier =
-                                                Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(20.dp),
-                                        elevation = 12.dp
-                                ) {
-                                        Column(
-                                                modifier =
-                                                        Modifier.fillMaxWidth()
-                                                                .padding(
-                                                                        vertical = 48.dp,
-                                                                        horizontal = 24.dp
-                                                                ),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Center
-                                        ) {
-                                                Box(
-                                                        modifier =
-                                                                Modifier.size(56.dp)
-                                                                        .clip(CircleShape)
-                                                                        .background(
-                                                                                Brush.linearGradient(
-                                                                                        colors =
-                                                                                                listOf(
-                                                                                                        SkyBlueLight
-                                                                                                                .copy(
-                                                                                                                        alpha =
-                                                                                                                                0.5f
-                                                                                                                ),
-                                                                                                        LavenderPurple
-                                                                                                                .copy(
-                                                                                                                        alpha =
-                                                                                                                                0.5f
-                                                                                                                )
-                                                                                                )
-                                                                                )
-                                                                        ),
-                                                        contentAlignment = Alignment.Center
-                                                ) {
-                                                        Icon(
-                                                                Icons.Default.Lock,
-                                                                contentDescription = null,
-                                                                tint = LavenderPurple,
-                                                                modifier = Modifier.size(28.dp)
-                                                        )
-                                                }
-                                                Spacer(modifier = Modifier.height(14.dp))
-                                                Text(
-                                                        text = "请先登录",
-                                                        fontSize = 16.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = TextPrimary
-                                                )
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Text(
-                                                        text = "登录后即可查看和管理您的运动计划",
-                                                        fontSize = 13.sp,
-                                                        color = TextSecondary
-                                                )
-                                        }
-                                }
-                        } else {
-                                when (val state = homeTripsState) {
-                                        is com.example.lifehub.viewmodel.HomeTripsState.Loading -> {
-                                                Box(
-                                                        modifier =
-                                                                Modifier.fillMaxWidth()
-                                                                        .height(120.dp),
-                                                        contentAlignment = Alignment.Center
-                                                ) { CircularProgressIndicator(color = ForestGreen) }
-                                        }
-                                        is com.example.lifehub.viewmodel.HomeTripsState.Success -> {
-                                                if (state.trips.isNotEmpty()) {
-                                                        // 显示第一个运动计划
-                                                        val firstTrip = state.trips[0]
-                                                        HomeTripCard(
-                                                                trip = firstTrip,
-                                                                onClick = {
-                                                                        navController.navigate(
-                                                                                Screen.TripDetail
-                                                                                        .createRoute(
-                                                                                                firstTrip
-                                                                                                        .tripId
-                                                                                                        .toString()
-                                                                                        )
-                                                                        )
-                                                                }
-                                                        )
-
-                                                        // 如果有多个运动计划，显示横向滚动列表
-                                                        if (state.trips.size > 1) {
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        16.dp
-                                                                                )
-                                                                )
-                                                                LazyRow(
-                                                                        horizontalArrangement =
-                                                                                Arrangement
-                                                                                        .spacedBy(
-                                                                                                12.dp
-                                                                                        ),
-                                                                        modifier =
-                                                                                Modifier.fillMaxWidth()
-                                                                ) {
-                                                                        items(
-                                                                                state.trips.drop(1)
-                                                                        ) { trip ->
-                                                                                HomeTripCardSmall(
-                                                                                        trip = trip,
-                                                                                        onClick = {
-                                                                                                navController
-                                                                                                        .navigate(
-                                                                                                                Screen.TripDetail
-                                                                                                                        .createRoute(
-                                                                                                                                trip.tripId
-                                                                                                                                        .toString()
-                                                                                                                        )
-                                                                                                        )
-                                                                                        }
-                                                                                )
-                                                                        }
-                                                                }
-                                                        }
-                                                } else {
-                                                        // 没有运动计划时显示空状态
-                                                        EmptyTripCard(
-                                                                onClick = {
-                                                                        navController.navigate(
-                                                                                Screen.TripPlanning
-                                                                                        .route
-                                                                        )
-                                                                }
-                                                        )
-                                                }
-                                        }
-                                        is com.example.lifehub.viewmodel.HomeTripsState.Error -> {
-                                                // 错误时显示空状态，点击可跳转到规划页面
-                                                EmptyTripCard(
-                                                        onClick = {
-                                                                navController.navigate(
-                                                                        Screen.TripPlanning.route
-                                                                )
-                                                        }
-                                                )
-                                        }
-                                        else -> {
-                                                EmptyTripCard(
-                                                        onClick = {
-                                                                navController.navigate(
-                                                                        Screen.TripPlanning.route
-                                                                )
-                                                        }
-                                                )
-                                        }
-                                }
-                        }
-                }
-        }
-}
-
-/** 快速操作卡片组件 */
-@Composable
-fun QuickActionCard(
-        modifier: Modifier = Modifier,
-        icon: ImageVector,
-        title: String,
-        subtitle: String,
-        gradientColors: List<Color>,
-        onClick: () -> Unit
-) {
-        GlassCard(
-                modifier = modifier,
-                shape = RoundedCornerShape(20.dp),
-                elevation = 10.dp,
-                onClick = onClick
-        ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                        Box(
-                                modifier =
-                                        Modifier.size(50.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(Brush.linearGradient(gradientColors)),
-                                contentAlignment = Alignment.Center
-                        ) {
-                                Icon(
-                                        icon,
-                                        contentDescription = title,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(26.dp)
-                                )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Text(
-                                text = title,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(text = subtitle, fontSize = 12.sp, color = TextSecondary)
-                }
-        }
-}
-
-/** 营养进度条组件 */
-@Composable
-fun NutritionProgressBar(label: String, progress: Float, color: Color) {
-        Column {
-                Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                        modifier =
-                                                Modifier.size(8.dp)
-                                                        .clip(CircleShape)
-                                                        .background(color)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                        text = label,
-                                        fontSize = 13.sp,
-                                        color = TextSecondary,
-                                        fontWeight = FontWeight.Medium
-                                )
-                        }
-                        Text(
-                                text = "${(progress * 100).toInt()}%",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = color
-                        )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                LinearProgressIndicator(
-                        progress = { progress },
-                        modifier =
-                                Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                        color = color,
-                        trackColor = color.copy(alpha = 0.15f)
-                )
-        }
-}
-
-/** 首页运动计划卡片（大卡片） */
-@Composable
-fun HomeTripCard(trip: com.example.lifehub.data.TripSummary, onClick: () -> Unit) {
-        Card(
-                modifier =
-                        Modifier.fillMaxWidth()
-                                .shadow(
-                                        elevation = 12.dp,
-                                        shape = RoundedCornerShape(20.dp),
-                                        ambientColor = ForestGreen.copy(alpha = 0.3f),
-                                        spotColor = ForestGreen.copy(alpha = 0.4f)
-                                )
-                                .clickable(onClick = onClick),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
-        ) {
-                Box(
-                        modifier =
-                                Modifier.fillMaxWidth()
-                                        .background(
-                                                Brush.linearGradient(
-                                                        colors =
-                                                                listOf(ForestGreen, ForestGreenDark)
-                                                )
-                                        )
-                ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                                Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Top
-                                ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                        text = trip.title,
-                                                        fontSize = 18.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color.White
-                                                )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                        text =
-                                                                "${trip.startDate} - ${trip.endDate}",
-                                                        fontSize = 13.sp,
-                                                        color = Color.White.copy(alpha = 0.85f)
-                                                )
-                                        }
-
-                                        // 计算天数
-                                        val days = calculateDays(trip.startDate, trip.endDate)
-                                        if (days > 0) {
-                                                Surface(
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        color = Color.White.copy(alpha = 0.2f)
-                                                ) {
-                                                        Text(
-                                                                text = "${days}天",
-                                                                fontSize = 12.sp,
-                                                                fontWeight = FontWeight.Medium,
-                                                                color = Color.White,
-                                                                modifier =
-                                                                        Modifier.padding(
-                                                                                horizontal = 12.dp,
-                                                                                vertical = 6.dp
-                                                                        )
-                                                        )
-                                                }
-                                        }
-                                }
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        trip.destination?.let {
-                                                TripInfoChip(Icons.Default.Place, it)
-                                        }
-                                        TripInfoChip(
-                                                Icons.Default.FitnessCenter,
-                                                "${trip.itemCount}个节点"
-                                        )
-                                }
-                        }
-                }
-        }
-}
-
-/** 首页运动计划卡片（小卡片） */
-@Composable
-fun HomeTripCardSmall(trip: com.example.lifehub.data.TripSummary, onClick: () -> Unit) {
-        Card(
-                modifier =
-                        Modifier.width(180.dp)
-                                .shadow(
-                                        elevation = 8.dp,
-                                        shape = RoundedCornerShape(16.dp),
-                                        ambientColor = ForestGreen.copy(alpha = 0.2f)
-                                )
-                                .clickable(onClick = onClick),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
-        ) {
-                Box(
-                        modifier =
-                                Modifier.fillMaxWidth()
-                                        .background(
-                                                Brush.linearGradient(
-                                                        colors =
-                                                                listOf(
-                                                                        ForestGreenLight,
-                                                                        ForestGreen
-                                                                )
-                                                )
-                                        )
-                                        .padding(14.dp)
-                ) {
-                        Column {
+                            Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
                                         text = trip.title,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        maxLines = 1
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF2D3A47)
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                        text = "${trip.startDate} - ${trip.endDate}",
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.85f)
+                                        text = (trip.destination ?: "未设置地点") + " · ${trip.itemCount} 项",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF7C8895)
                                 )
+                            }
                         }
+                    }
                 }
+            }
+            else -> EmptyHintCard("正在加载计划数据...")
         }
+
+        Spacer(modifier = Modifier.height(88.dp))
+    }
 }
 
-/** 空运动计划卡片 */
 @Composable
-fun EmptyTripCard(onClick: () -> Unit) {
-        GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                elevation = 10.dp,
-                onClick = onClick
-        ) {
-                Column(
-                        modifier =
-                                Modifier.fillMaxWidth()
-                                        .padding(vertical = 48.dp, horizontal = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                ) {
-                        Box(
-                                modifier =
-                                        Modifier.size(64.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                        Brush.linearGradient(
-                                                                colors =
-                                                                        listOf(
-                                                                                ForestGreenLight
-                                                                                        .copy(
-                                                                                                alpha =
-                                                                                                        0.4f
-                                                                                        ),
-                                                                                ForestGreen.copy(
-                                                                                        alpha = 0.3f
-                                                                                )
-                                                                        )
-                                                        )
-                                                ),
-                                contentAlignment = Alignment.Center
-                        ) {
-                                Icon(
-                                        Icons.Default.DirectionsRun,
-                                        contentDescription = null,
-                                        tint = ForestGreen,
-                                        modifier = Modifier.size(32.dp)
-                                )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                                text = "还没有运动计划",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = TextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                                text = "点击开始规划 →",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = ForestGreen
-                        )
-                }
+private fun HeaderCircleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Surface(shape = CircleShape, color = Color(0xFFE9EEF2), modifier = Modifier.size(34.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color(0xFF4D5B68), modifier = Modifier.size(18.dp))
         }
+    }
 }
 
-/** 计算天数 */
-fun calculateDays(startDate: String, endDate: String): Int {
-        return try {
-                val start = java.time.LocalDate.parse(startDate)
-                val end = java.time.LocalDate.parse(endDate)
-                java.time.temporal.ChronoUnit.DAYS.between(start, end).toInt() + 1
-        } catch (e: Exception) {
-                0
-        }
-}
-
-/** 行程信息标签组件 */
 @Composable
-fun TripInfoChip(icon: ImageVector, text: String) {
-        Surface(shape = RoundedCornerShape(8.dp), color = Color.White.copy(alpha = 0.15f)) {
-                Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                        Icon(
-                                icon,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                                text = text,
-                                fontSize = 12.sp,
-                                color = Color.White,
-                                fontWeight = FontWeight.Medium
-                        )
-                }
+private fun SectionTitle(title: String) {
+    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF263140))
+}
+
+@Composable
+private fun SmallInfoCard(
+        modifier: Modifier = Modifier,
+        title: String,
+        value: String,
+        icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = Color.White) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, contentDescription = null, tint = Color(0xFF28B8C7), modifier = Modifier.size(20.dp))
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Color(0xFF263140))
+            Text(title, fontSize = 12.sp, color = Color(0xFF7C8895))
         }
+    }
+}
+
+@Composable
+private fun ActionTile(
+        modifier: Modifier = Modifier,
+        title: String,
+        subtitle: String,
+        icon: androidx.compose.ui.graphics.vector.ImageVector,
+        onClick: () -> Unit
+) {
+    Surface(modifier = modifier.clickable(onClick = onClick), shape = RoundedCornerShape(18.dp), color = Color.White) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                    modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                    Brush.linearGradient(
+                                            listOf(Color(0xFF36CBD1), Color(0xFF56D7B9))
+                                    )
+                            ),
+                    contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            Text(title, fontWeight = FontWeight.SemiBold, color = Color(0xFF2A3341))
+            Text(subtitle, fontSize = 12.sp, color = Color(0xFF7C8895))
+        }
+    }
+}
+
+@Composable
+private fun EmptyHintCard(text: String) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Text(
+                text = text,
+                modifier = Modifier.padding(14.dp),
+                fontSize = 12.sp,
+                color = Color(0xFF7C8895)
+        )
+    }
 }
