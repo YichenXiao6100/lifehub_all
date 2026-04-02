@@ -160,8 +160,8 @@ def decode_token(token: str) -> Optional[TokenData]:
             token_type=token_type
         )
     except JWTError as e:
-        print(f"Token验证失败: {e}")
-        print(f"Token前50字符: {token[:50]}")
+        # print(f"Token验证失败: {e}")
+        # print(f"Token前50字符: {token[:50]}")
         return None
 
 

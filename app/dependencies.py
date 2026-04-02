@@ -40,7 +40,7 @@ async def get_current_user(
         detail="无效的认证凭证",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    print(credentials)
+    # print(credentials)
     # print(f"收到token: {credentials.credentials[:50]}")
 
     # 检查是否提供了凭证
