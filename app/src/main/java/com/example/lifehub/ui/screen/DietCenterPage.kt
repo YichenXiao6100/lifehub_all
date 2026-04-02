@@ -111,20 +111,20 @@ fun DietCenterPage(navController: NavController) {
                     onClick = { navController.navigate(Screen.AllDietRecords.route) }
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Button(
-                        onClick = { navController.navigate(Screen.TodayDietRecords.route) },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF81C784))
-                    ) {
-                        Icon(Icons.Default.Today, contentDescription = null, tint = Color.White)
-                        Spacer(Modifier.width(6.dp))
-                        Text("今日饮食记录", color = Color.White, fontWeight = FontWeight.Medium)
-                    }
-                }
+                // Row(
+                //     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                //     horizontalArrangement = Arrangement.Center
+                // ) {
+                //     Button(
+                //         onClick = { navController.navigate(Screen.TodayDietRecords.route) },
+                //         shape = RoundedCornerShape(20.dp),
+                //         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF81C784))
+                //     ) {
+                //         Icon(Icons.Default.Today, contentDescription = null, tint = Color.White)
+                //         Spacer(Modifier.width(6.dp))
+                //         Text("今日饮食记录", color = Color.White, fontWeight = FontWeight.Medium)
+                //     }
+                // }
             }
         }
     }

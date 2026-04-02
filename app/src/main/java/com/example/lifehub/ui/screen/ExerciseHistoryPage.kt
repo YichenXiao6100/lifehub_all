@@ -37,6 +37,13 @@ import com.example.lifehub.ui.components.PolylineData
 import com.example.lifehub.viewmodel.ExerciseViewModel
 import kotlinx.coroutines.launch
 
+private val HistoryBg = Color(0xFFF1F4F7)
+private val HistoryCard = Color(0xFFFFFFFF)
+private val HistoryPrimary = Color(0xFF2A3442)
+private val HistorySub = Color(0xFF8D9AA8)
+private val HistoryAccent = Color(0xFF4D6FA4)
+private val HistoryAccentSoft = Color(0xFFE8EEF6)
+
 /**
  * 运动历史记录页面 - Phase 49
  *
@@ -97,16 +104,16 @@ fun ExerciseHistoryPage(
                             Icons.Default.FilterList,
                             contentDescription = "筛选",
                             tint = if (selectedDate != null || selectedType != null)
-                                ForestGreen else MaterialTheme.colorScheme.onSurface
+                                HistoryAccent else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BackgroundBeige
+                    containerColor = HistoryBg
                 )
             )
         },
-        containerColor = BackgroundBeige
+        containerColor = HistoryBg
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -147,7 +154,7 @@ fun ExerciseHistoryPage(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = ForestGreen)
+                        CircularProgressIndicator(color = HistoryAccent)
                     }
                 }
                 is ExerciseHistoryState.Success -> {
@@ -289,7 +296,7 @@ private fun FilterPanel(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CardBackground),
+        colors = CardDefaults.cardColors(containerColor = HistoryCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -311,8 +318,8 @@ private fun FilterPanel(
                         onClick = { onDateSelected(dateValue) },
                         label = { Text(label, fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ForestGreen.copy(alpha = 0.2f),
-                            selectedLabelColor = ForestGreenDark
+                            selectedContainerColor = HistoryAccentSoft,
+                            selectedLabelColor = HistoryAccent
                         )
                     )
                 }
@@ -342,8 +349,8 @@ private fun FilterPanel(
                             onClick = { onTypeSelected(typeValue) },
                             label = { Text(label, fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = VitalOrange.copy(alpha = 0.2f),
-                                selectedLabelColor = VitalOrange
+                                    selectedContainerColor = Color(0xFFF1EAE0),
+                                    selectedLabelColor = Color(0xFF9D6B42)
                             )
                         )
                     }
@@ -437,8 +444,8 @@ private fun SummaryCard(records: List<ExerciseRecordResponseData>, total: Int) {
                 .background(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
-                            ForestGreen.copy(alpha = 0.15f),
-                            ForestGreenLight.copy(alpha = 0.1f)
+                            HistoryAccent.copy(alpha = 0.14f),
+                            HistoryAccentSoft
                         )
                     )
                 )
@@ -451,7 +458,7 @@ private fun SummaryCard(records: List<ExerciseRecordResponseData>, total: Int) {
                 SummaryItem(
                     value = total.toString(),
                     label = "运动次数",
-                    color = ForestGreen
+                    color = HistoryAccent
                 )
                 SummaryItem(
                     value = String.format("%.0f", totalCalories),
@@ -519,7 +526,7 @@ private fun ExerciseRecordCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(ForestGreen.copy(alpha = 0.1f)),
+                    .background(HistoryAccentSoft),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -545,7 +552,7 @@ private fun ExerciseRecordCard(
                     // 达成率标签
                     record.caloriesAchievement?.let { achievement ->
                         val achievementColor = when {
-                            achievement >= 100 -> Color(0xFF10B981)
+                            achievement >= 100 -> HistoryAccent
                             achievement >= 80 -> VitalOrange
                             else -> Color(0xFFEF4444)
                         }
@@ -582,7 +589,7 @@ private fun ExerciseRecordCard(
                         if (dist > 0) {
                             DataChip(
                                 label = ExerciseTrackingUtils.formatDistance(dist),
-                                color = ForestGreen
+                                color = HistoryAccent
                             )
                         }
                     }
@@ -652,7 +659,7 @@ private fun ExerciseDetailDialog(
                             .height(200.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = ForestGreen)
+                        CircularProgressIndicator(color = HistoryAccent)
                     }
                 }
                 is ExerciseDetailState.Success -> {
@@ -874,7 +881,7 @@ private fun ErrorContent(message: String, onRetry: () -> Unit) {
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                colors = ButtonDefaults.buttonColors(containerColor = HistoryAccent)
             ) {
                 Text("重试")
             }
@@ -941,7 +948,7 @@ private fun buildTimeRange(startedAt: String?, endedAt: String?): String {
  */
 private fun getAchievementColor(achievement: Double): Color {
     return when {
-        achievement >= 100 -> Color(0xFF10B981)
+        achievement >= 100 -> HistoryAccent
         achievement >= 80 -> VitalOrange
         achievement >= 50 -> Color(0xFFFE9E0B)
         else -> Color(0xFFEF4444)

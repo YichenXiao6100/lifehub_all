@@ -5,6 +5,7 @@ import android.content.Context
 import android.location.Location
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +78,13 @@ private data class AgentMessage(
         val content: String,
         val tripId: Int? = null
 )
+
+private val PlanBgTop = Color(0xFFF2F5F8)
+private val PlanBgBottom = Color(0xFFFFFFFF)
+private val PlanPrimary = Color(0xFF263140)
+private val PlanSub = Color(0xFF8896A5)
+private val PlanAccent = Color(0xFF4D6FA4)
+private val PlanAccentSoft = Color(0xFFE8EEF6)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -172,7 +180,7 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                     Modifier.fillMaxSize()
                             .background(
                                     Brush.verticalGradient(
-                                            listOf(Color(0xFFF1F5F7), Color(0xFFEEF3F5), Color.White)
+                                        listOf(PlanBgTop, Color(0xFFEDF2F6), PlanBgBottom)
                                     )
                             )
                             .imePadding()
@@ -180,13 +188,13 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
         TopAppBar(
                 title = {
                     Column {
-                        Text("AI 运动助手", fontWeight = FontWeight.Bold, color = Color(0xFF1F2A38))
-                        Text("Agent 对话规划", fontSize = 12.sp, color = Color(0xFF8090A0))
+                        Text("AI 运动助手", fontWeight = FontWeight.Bold, color = PlanPrimary)
+                        Text("对话式规划", fontSize = 12.sp, color = PlanSub)
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "返回", tint = Color(0xFF2A3441))
+                        Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "返回", tint = PlanPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -224,64 +232,45 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF25C0CD))
-                            Text("正在生成个性化计划...", color = Color(0xFF7A8795), fontSize = 13.sp)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = PlanAccent)
+                            Text("正在生成个性化计划...", color = PlanSub, fontSize = 13.sp)
                         }
                     }
                 }
             }
 
-            if (recentTripsState is RecentTripsState.Success) {
-                val trips = (recentTripsState as RecentTripsState.Success).trips
-                if (trips.isNotEmpty()) {
-                    item {
-                        Text("最近计划", color = Color(0xFF7A8795), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    items(trips.take(3)) { trip ->
-                        Surface(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    navController.navigate(Screen.TripDetail.createRoute(trip.tripId.toString()))
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFF8FBFC)
-                        ) {
-                            Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(trip.title, color = Color(0xFF2B3542), fontWeight = FontWeight.Medium)
-                                    Text(
-                                            (trip.destination ?: "未设置地点") + " · ${trip.itemCount} 项",
-                                            color = Color(0xFF8B98A6),
-                                            fontSize = 12.sp
-                                    )
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFFA7B1BC))
-                            }
-                        }
-                    }
-                }
-            }
+
         }
 
         Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color.White,
-                shadowElevation = 8.dp
+            modifier =
+                Modifier.fillMaxWidth()
+                    .background(Color.Transparent)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            color = Color(0xCCFFFFFF),
+            shape = RoundedCornerShape(22.dp),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
         ) {
             Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = Color(0x334D6FA4),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
-                        modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f),
                         placeholder = { Text("输入你的运动需求...") },
                         shape = RoundedCornerShape(14.dp),
+                singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = {
                             if (inputText.isBlank()) return@KeyboardActions
@@ -305,8 +294,10 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                         }),
                         colors =
                                 OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF25C0CD),
-                                        unfocusedBorderColor = Color(0xFFD9E0E6)
+                                focusedContainerColor = Color(0xFFF7FAFF),
+                                unfocusedContainerColor = Color(0xFFF7FAFF),
+                                focusedBorderColor = PlanAccent,
+                                unfocusedBorderColor = Color(0xFFD9E0E6)
                                 )
                 )
                 Surface(
@@ -331,7 +322,7 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                             )
                         },
                         shape = CircleShape,
-                        color = Color(0xFF25C0CD)
+                        color = PlanAccent
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", tint = Color.White)
@@ -368,13 +359,13 @@ private suspend fun fetchCurrentLocation(context: Context): Location? {
 private fun SuggestionChip(text: String, onClick: () -> Unit) {
     Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color(0xFFEAF4F8),
+            color = PlanAccentSoft,
             modifier = Modifier.clickable(onClick = onClick)
     ) {
         Text(
                 text = text,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                color = Color(0xFF5C7285),
+            color = Color(0xFF5D6F86),
                 fontSize = 12.sp,
                 maxLines = 1
         )
@@ -390,27 +381,27 @@ private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
     ) {
         Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = if (isUser) Color(0xFF25C0CD) else Color.White,
+            color = if (isUser) PlanAccent else Color.White,
                 tonalElevation = if (isUser) 0.dp else 1.dp,
                 modifier = Modifier.fillMaxWidth(0.86f)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 if (!isUser) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Psychology, contentDescription = null, tint = Color(0xFF25C0CD), modifier = Modifier.size(16.dp))
-                        Text("运动Agent", color = Color(0xFF25C0CD), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.Psychology, contentDescription = null, tint = PlanAccent, modifier = Modifier.size(16.dp))
+                        Text("运动Agent", color = PlanAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                 }
                 Text(
                         message.content,
-                        color = if (isUser) Color.White else Color(0xFF263140),
+                        color = if (isUser) Color.White else PlanPrimary,
                         lineHeight = 20.sp
                 )
                 if (message.tripId != null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     TextButton(onClick = { onViewPlan(message.tripId) }) {
-                        Text("查看计划详情", color = Color(0xFF25C0CD), fontWeight = FontWeight.SemiBold)
+                        Text("查看计划详情", color = PlanAccent, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

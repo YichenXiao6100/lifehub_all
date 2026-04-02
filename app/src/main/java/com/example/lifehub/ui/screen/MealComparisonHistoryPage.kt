@@ -30,9 +30,9 @@ import com.example.lifehub.navigation.Screen
 import com.example.lifehub.viewmodel.FoodViewModel
 import com.example.lifehub.viewmodel.MealComparisonHistoryState
 
-private val ForestGreen = Color(0xFF2D5A27)
+private val ForestGreen = Color(0xFF15C8CF)
 private val VitalOrange = Color(0xFFFF6B35)
-private val BackgroundBeige = Color(0xFFF8F5F0)
+private val BackgroundBeige = Color(0xFFF7FAFC)
 private val CardBackground = Color(0xFFFFFFFF)
 private val TextPrimary = Color(0xFF1C1C1E)
 private val TextSecondary = Color(0xFF8E8E93)
@@ -56,7 +56,7 @@ fun MealComparisonHistoryPage(navController: NavController) {
                     Text(
                         "历史对比记录",
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimary
                     )
                 },
                 navigationIcon = {
@@ -64,11 +64,11 @@ fun MealComparisonHistoryPage(navController: NavController) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回",
-                            tint = Color.White
+                            tint = TextPrimary
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ForestGreen)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
             )
         },
         containerColor = BackgroundBeige

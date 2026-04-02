@@ -65,7 +65,7 @@ fun AiCallLogPage(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = BackgroundBeige
+                            containerColor = Color(0xFFF1F4F7)
                         )
                 )
             }
@@ -73,7 +73,7 @@ fun AiCallLogPage(
         LazyColumn(
                 modifier = Modifier
                         .fillMaxSize()
-                        .background(BackgroundBeige)
+                        .background(Color(0xFFF1F4F7))
                         .padding(innerPadding)
                         .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)

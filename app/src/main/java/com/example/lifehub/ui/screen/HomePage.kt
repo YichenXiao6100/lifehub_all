@@ -51,6 +51,7 @@ import com.example.lifehub.navigation.Screen
 import com.example.lifehub.viewmodel.DietRecordsState
 import com.example.lifehub.viewmodel.FoodViewModel
 import com.example.lifehub.viewmodel.HomeTripsState
+import com.example.lifehub.viewmodel.TripListState
 import com.example.lifehub.viewmodel.TripViewModel
 
 @Composable
@@ -77,11 +78,15 @@ fun HomePage(
         if (isLoggedIn && userId != null) {
             tripViewModel.getHomeTrips(userId, limit = 3)
             foodViewModel.getTodayDietRecords(userId)
+            tripViewModel.getTripList(userId)
+            foodViewModel.getDietRecords(userId)
         }
     }
 
     val homeTripsState by tripViewModel.homeTripsState.collectAsState()
     val todayDietRecordsState by foodViewModel.todayDietRecordsState.collectAsState()
+    val tripListState by tripViewModel.tripListState.collectAsState()
+    val allDietRecordsState by foodViewModel.dietRecordsState.collectAsState()
 
     val totalCalories =
             remember(todayDietRecordsState) {
@@ -91,7 +96,7 @@ fun HomePage(
                 }
             }
     val remainingCalories = (2117.0 - totalCalories).coerceAtLeast(0.0)
-    val todayDate = remember { java.time.LocalDate.now().toString().replace("-", "年").replaceFirst("年", "年") }
+    val todayDate = remember { java.time.LocalDate.now().toString() }
 
     Column(
             modifier =
@@ -156,22 +161,24 @@ fun HomePage(
             SmallInfoCard(
                     modifier = Modifier.weight(1f),
                     title = "饮食记录",
-                    value = when (todayDietRecordsState) {
+                    value = when (allDietRecordsState) {
                         is DietRecordsState.Success ->
-                                (todayDietRecordsState as DietRecordsState.Success).records.values.flatten().size
+                        (allDietRecordsState as DietRecordsState.Success).records.values.sumOf { it.size }
                                         .toString()
                         else -> "0"
                     },
-                    icon = Icons.Default.Fastfood
+                    icon = Icons.Default.Fastfood,
+                    onClick = { navController.navigate(Screen.AllDietRecords.route) }
             )
             SmallInfoCard(
                     modifier = Modifier.weight(1f),
                     title = "运动计划",
-                    value = when (homeTripsState) {
-                        is HomeTripsState.Success -> (homeTripsState as HomeTripsState.Success).trips.size.toString()
+                    value = when (tripListState) {
+                    is TripListState.Success -> (tripListState as TripListState.Success).trips.size.toString()
                         else -> "0"
                     },
-                    icon = Icons.Default.DirectionsRun
+                    icon = Icons.Default.DirectionsRun,
+                    onClick = { navController.navigate(Screen.TripList.route) }
             )
         }
 
@@ -193,7 +200,12 @@ fun HomePage(
                     title = "AI运动",
                     subtitle = "智能对话规划",
                     icon = Icons.Default.Timeline,
-                    onClick = { navController.navigate(Screen.TripPlanning.route) }
+                    onClick = {
+                        navController.navigate(Screen.TripPlanning.route) {
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
             )
         }
 
@@ -263,9 +275,14 @@ private fun SmallInfoCard(
         modifier: Modifier = Modifier,
         title: String,
         value: String,
-        icon: androidx.compose.ui.graphics.vector.ImageVector
+        icon: androidx.compose.ui.graphics.vector.ImageVector,
+        onClick: () -> Unit
 ) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = Color.White) {
+    Surface(
+            modifier = modifier.clickable(onClick = onClick),
+            shape = RoundedCornerShape(16.dp),
+            color = Color.White
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = Color(0xFF28B8C7), modifier = Modifier.size(20.dp))
             Text(value, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Color(0xFF263140))

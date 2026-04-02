@@ -28,6 +28,13 @@ import com.example.lifehub.navigation.Screen
 import com.example.lifehub.ui.theme.*
 import com.example.lifehub.viewmodel.TripViewModel
 
+private val TripBg = Color(0xFFF1F4F7)
+private val TripPrimary = Color(0xFF2A3442)
+private val TripSub = Color(0xFF8D9AA8)
+private val TripAccent = Color(0xFF4D6FA4)
+private val TripAccentSoft = Color(0xFFE8EEF6)
+private val TripDanger = Color(0xFFCB6B6B)
+
 /** 所有运动计划列表页 - 显示用户所有运动计划 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,15 +61,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
     Box(
             modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                            brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                            Color.White,
-                                            BackgroundGradientStart,
-                                            BackgroundBeige
-                                    )
-                            )
-                    )
+                    .background(TripBg)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // 顶部工具栏
@@ -72,7 +71,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                                 text = "我的运动计划",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                                                color = TripPrimary
                         )
                     },
                     navigationIcon = {
@@ -81,13 +80,13 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                                     modifier = Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(ForestGreenLight.copy(alpha = 0.2f)),
+                                                                                        .background(TripAccentSoft),
                                     contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                         contentDescription = "返回",
-                                        tint = ForestGreenDark
+                                                                                tint = TripAccent
                                 )
                             }
                         }
@@ -97,7 +96,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                             Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = "刷新",
-                                    tint = ForestGreen
+                                    tint = TripAccent
                             )
                         }
                     },
@@ -110,7 +109,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
             when (val state = tripListState) {
                 is com.example.lifehub.viewmodel.TripListState.Loading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = ForestGreen)
+                                                CircularProgressIndicator(color = TripAccent)
                     }
                 }
                 is com.example.lifehub.viewmodel.TripListState.Success -> {
@@ -127,8 +126,8 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                                                 .background(
                                                         Brush.linearGradient(
                                                                 colors = listOf(
-                                                                        ForestGreenLight.copy(alpha = 0.4f),
-                                                                        ForestGreen.copy(alpha = 0.3f)
+                                                                        TripAccentSoft,
+                                                                        TripAccentSoft.copy(alpha = 0.65f)
                                                                 )
                                                         )
                                                 ),
@@ -137,7 +136,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                                     Icon(
                                             imageVector = Icons.Default.DirectionsRun,
                                             contentDescription = null,
-                                            tint = ForestGreen,
+                                            tint = TripAccent,
                                             modifier = Modifier.size(40.dp)
                                     )
                                 }
@@ -146,13 +145,13 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                                         text = "还没有运动计划",
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
+                                        color = TripPrimary
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                         text = "开始规划您的第一次运动吧",
                                         fontSize = 14.sp,
-                                        color = TextSecondary
+                                        color = TripSub
                                 )
                                 Spacer(modifier = Modifier.height(24.dp))
                                 Button(
@@ -161,7 +160,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                                                 .shadow(
                                                         elevation = 6.dp,
                                                         shape = RoundedCornerShape(14.dp),
-                                                        ambientColor = ForestGreen.copy(alpha = 0.3f)
+                                                        ambientColor = TripAccent.copy(alpha = 0.22f)
                                                 ),
                                         colors = ButtonDefaults.buttonColors(
                                                 containerColor = Color.Transparent
@@ -173,7 +172,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                                             modifier = Modifier
                                                     .background(
                                                             brush = Brush.horizontalGradient(
-                                                                    colors = listOf(ForestGreen, ForestGreenDark)
+                                                                    colors = listOf(TripAccent, Color(0xFF375C8E))
                                                             )
                                                     )
                                                     .padding(horizontal = 24.dp, vertical = 12.dp)
@@ -228,12 +227,12 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                             )
                             Text(
                                     text = state.message,
-                                    color = ErrorRed,
+                                    color = TripDanger,
                                     fontSize = 14.sp
                             )
                             Button(
                                     onClick = { userId?.let { tripViewModel.getTripList(it) } },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                                    colors = ButtonDefaults.buttonColors(containerColor = TripAccent)
                             ) {
                                 Text("重试")
                             }
@@ -242,7 +241,7 @@ fun TripListPage(navController: NavController, tripViewModel: TripViewModel = vi
                 }
                 else -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = ForestGreen)
+                                                CircularProgressIndicator(color = TripAccent)
                     }
                 }
             }
@@ -265,8 +264,8 @@ fun TripItem(
                     .shadow(
                             elevation = 6.dp,
                             shape = RoundedCornerShape(16.dp),
-                            ambientColor = ForestGreen.copy(alpha = 0.08f),
-                            spotColor = ForestGreen.copy(alpha = 0.1f)
+                            ambientColor = TripAccent.copy(alpha = 0.08f),
+                            spotColor = TripAccent.copy(alpha = 0.1f)
                     )
                     .clickable(onClick = onClick),
             shape = RoundedCornerShape(16.dp),
@@ -290,17 +289,17 @@ fun TripItem(
                                 .background(
                                         Brush.linearGradient(
                                                 colors = listOf(
-                                                        ForestGreenLight.copy(alpha = 0.3f),
-                                                        ForestGreen.copy(alpha = 0.2f)
+                                                        TripAccentSoft,
+                                                        TripAccentSoft.copy(alpha = 0.62f)
                                                 )
                                         )
                                 ),
                         contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                            imageVector = Icons.Default.FitnessCenter,
+                            imageVector = Icons.Default.DirectionsRun,
                             contentDescription = null,
-                            tint = ForestGreen,
+                            tint = TripAccent,
                             modifier = Modifier.size(22.dp)
                     )
                 }
@@ -310,7 +309,7 @@ fun TripItem(
                             text = title,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
+                            color = TripPrimary,
                             maxLines = 1
                     )
                     if (destination != null || dateRange != null) {
@@ -322,25 +321,11 @@ fun TripItem(
                                     dateRange?.let { append(it) }
                                 },
                                 fontSize = 12.sp,
-                                color = TextSecondary,
+                                                                color = TripSub,
                                 maxLines = 1
                         )
                     }
-                    if (itemCount > 0) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = ForestGreenLight.copy(alpha = 0.2f)
-                        ) {
-                            Text(
-                                    text = "$itemCount 个节点",
-                                    fontSize = 11.sp,
-                                    color = ForestGreenDark,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
+
                 }
             }
 
@@ -348,13 +333,13 @@ fun TripItem(
                     modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(ForestGreenLight.copy(alpha = 0.15f)),
+                                                        .background(TripAccentSoft),
                     contentAlignment = Alignment.Center
             ) {
                 Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = "查看详情",
-                        tint = ForestGreen,
+                                                tint = TripAccent,
                         modifier = Modifier.size(20.dp)
                 )
             }

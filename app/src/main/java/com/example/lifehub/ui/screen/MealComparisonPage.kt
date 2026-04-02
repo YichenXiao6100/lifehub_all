@@ -36,9 +36,9 @@ import com.example.lifehub.viewmodel.FoodViewModel
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 
-private val ForestGreen = Color(0xFF2D5A27)
-private val VitalOrange = Color(0xFFFF6B35)
-private val BackgroundBeige = Color(0xFFF8F5F0)
+private val ForestGreen = Color(0xFF15C8CF)
+private val VitalOrange = Color(0xFF15C8CF)
+private val BackgroundBeige = Color(0xFFF7FAFC)
 private val CardBackground = Color(0xFFFFFFFF)
 private val TextPrimary = Color(0xFF1C1C1E)
 private val TextSecondary = Color(0xFF8E8E93)
@@ -73,7 +73,7 @@ fun MealComparisonPage(navController: NavController) {
                             Text(
                                     "餐前餐后对比",
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                                                        color = TextPrimary
                             )
                         },
                         navigationIcon = {
@@ -81,7 +81,7 @@ fun MealComparisonPage(navController: NavController) {
                                 Icon(
                                         Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = "返回",
-                                        tint = Color.White
+                                        tint = TextPrimary
                                 )
                             }
                         },
@@ -90,12 +90,12 @@ fun MealComparisonPage(navController: NavController) {
                                 Icon(
                                         Icons.Default.History,
                                         contentDescription = "历史记录",
-                                        tint = Color.White
+                                        tint = TextPrimary
                                 )
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = ForestGreen
+                                containerColor = Color.White
                         )
                 )
             },
@@ -244,9 +244,12 @@ private fun FeatureIntroCard() {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CardBackground),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+                Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                         Icons.Default.CompareArrows,
@@ -256,30 +259,19 @@ private fun FeatureIntroCard() {
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                        text = "智能餐前餐后对比",
-                        fontSize = 18.sp,
+                                                text = "为准确识别食物和热量，拍照时注意以下3点：",
+                                                fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                    text = "通过AI分析餐前和餐后照片，精准计算您的实际摄入量",
-                    fontSize = 14.sp,
-                    color = TextSecondary,
-                    lineHeight = 20.sp
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
             // 步骤说明
-            StepItem(number = 1, title = "拍摄餐前照片", description = "AI识别菜品并估算热量")
+                        StepItem(number = 1, title = "固定拍摄距离", description = "食物与手机保持20-30CM 距离")
             Spacer(modifier = Modifier.height(8.dp))
-            StepItem(number = 2, title = "拍摄餐后照片", description = "AI对比计算实际摄入")
+                        StepItem(number = 2, title = "向下俯拍", description = "拍出完整菜品轮廓，识别更准")
             Spacer(modifier = Modifier.height(8.dp))
-            StepItem(number = 3, title = "查看净摄入", description = "精准记录您的饮食数据")
+                        StepItem(number = 3, title = "全部菜品入镜", description = "避免漏拍导致热量统计偏差")
         }
     }
 }
@@ -292,14 +284,14 @@ private fun StepItem(number: Int, title: String, description: String) {
                 modifier = Modifier
                         .size(24.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(VitalOrange),
+                        .background(Color(0xFFE6F8F8)),
                 contentAlignment = Alignment.Center
         ) {
             Text(
                     text = number.toString(),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = ForestGreen
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -326,7 +318,7 @@ private fun StartCaptureSection(navController: NavController) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CardBackground),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
                 modifier = Modifier.padding(24.dp),
@@ -398,7 +390,7 @@ private fun CaptureGuidelinesCard() {
     Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF4FBFC)),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

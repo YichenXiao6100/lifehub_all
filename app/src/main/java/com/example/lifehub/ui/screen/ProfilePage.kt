@@ -98,6 +98,16 @@ fun ProfilePage(
                 is DietRecordsState.Success -> state.records.values.flatten().sumOf { it.calories }.toInt().toString()
                 else -> "0"
             }
+
+    val dietRecordCount =
+                        when (val state = dietRecordsState) {
+                            is com.example.lifehub.viewmodel.DietRecordsState.Success -> {
+                                // 统计所有日期的记录总数
+                                state.records.values.sumOf { it.size }
+                            }
+                            else -> 0
+                        }
+
     val plans =
             when (val state = tripListState) {
                 is TripListState.Success -> state.trips.size.toString()
@@ -148,11 +158,11 @@ fun ProfilePage(
         Spacer(modifier = Modifier.height(10.dp))
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DataStatCard(
-                "体重记录/天",
-                weight,
+                "健康信息",
+                weight+ "kg",
                 Icons.Default.Scale,
                 Color(0xFF5AD9A2),
-                onClick = { navController.navigate(Screen.GoalProgress.route) }
+                  onClick = { navController.navigate(Screen.HealthInfo.route) }
             )
             DataStatCard(
                 "运动时长/分钟",
@@ -162,14 +172,14 @@ fun ProfilePage(
                 onClick = { navController.navigate(Screen.ExerciseHistory.route) }
             )
             DataStatCard(
-                "热量记录/天",
-                calories,
+                "用餐记录",
+                dietRecordCount.toString(),
                 Icons.Default.LocalFireDepartment,
                 Color(0xFFFF9866),
                 onClick = { navController.navigate(Screen.AllDietRecords.route) }
             )
             DataStatCard(
-                "今日计划",
+                "运动计划",
                 plans,
                 Icons.Default.Today,
                 Color(0xFF9AAAF6),
@@ -181,16 +191,18 @@ fun ProfilePage(
         MenuGroup(
                 items = listOf(
                         MenuItem("健康周报", Icons.Default.Description),
-                        MenuItem("我的设备", Icons.Default.Devices),
+                        MenuItem("热量统计", Icons.Default.LocalFireDepartment),
+                        MenuItem("离线包", Icons.Default.Devices),
                         MenuItem("亲友", Icons.Default.FavoriteBorder),
                         MenuItem("我的收藏", Icons.Default.Grade)
             ),
             onItemClick = { item ->
                 when (item.title) {
-                "健康周报" -> navController.navigate(Screen.Stats.route)
-                "我的设备" -> navController.navigate(Screen.OfflinePackage.createRoute())
-                "亲友" -> navController.navigate(Screen.TripList.route)
-                "我的收藏" -> navController.navigate(Screen.Recommendation.route)
+                "健康周报" ->navController.navigate(Screen.GoalProgress.route)
+                "热量统计"-> navController.navigate(Screen.Stats.route)
+                "离线包" -> navController.navigate(Screen.OfflinePackage.createRoute())
+                // "亲友" -> navController.navigate(Screen.TripList.route)
+                // "我的收藏" -> navController.navigate(Screen.Recommendation.route)
                 }
             }
         )
@@ -200,13 +212,13 @@ fun ProfilePage(
                 items = listOf(
                         MenuItem("个性装扮", Icons.Default.Palette),
                         MenuItem("勋章", Icons.Default.Score),
-                        MenuItem("积分", Icons.Default.Score)
+                        MenuItem("AI调用记录", Icons.Default.Score)
             ),
             onItemClick = { item ->
                 when (item.title) {
-                "个性装扮" -> navController.navigate(Screen.GoalProgress.route)
-                "勋章" -> navController.navigate(Screen.GoalProgress.route)
-                "积分" -> navController.navigate(Screen.AiCallLog.route)
+                // "个性装扮" -> navController.navigate(Screen.GoalProgress.route)
+                // "勋章" -> navController.navigate(Screen.GoalProgress.route)
+                "AI调用记录" -> navController.navigate(Screen.AiCallLog.route)
                 }
             }
         )

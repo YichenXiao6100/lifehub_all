@@ -63,11 +63,11 @@ fun GoalProgressPage(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BackgroundBeige
+                    containerColor = Color(0xFFF1F4F7)
                 )
             )
         },
-        containerColor = BackgroundBeige
+        containerColor = Color(0xFFF1F4F7)
     ) { innerPadding ->
 
         if (userId == null) {

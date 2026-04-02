@@ -24,8 +24,8 @@ import com.example.lifehub.ui.components.MealComparisonResult
 import com.example.lifehub.viewmodel.FoodViewModel
 import com.example.lifehub.viewmodel.MealComparisonDetailState
 
-private val ForestGreen = Color(0xFF2D5A27)
-private val BackgroundBeige = Color(0xFFF8F5F0)
+private val ForestGreen = Color(0xFF15C8CF)
+private val BackgroundBeige = Color(0xFFF7FAFC)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +50,8 @@ fun MealComparisonDetailPage(navController: NavController, comparisonId: Int) {
                     Text(
                         "对比详情",
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color(0xFF1C1C1E)
+
                     )
                 },
                 navigationIcon = {
@@ -58,12 +59,14 @@ fun MealComparisonDetailPage(navController: NavController, comparisonId: Int) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回",
-                            tint = Color.White
+                            tint = Color(0xFF1C1C1E)
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ForestGreen)
-            )
+//                colors = TopAppBarDefaults.topAppBarColors(containerColor = ForestGreen)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+
+                )
         },
         containerColor = BackgroundBeige
     ) { innerPadding ->

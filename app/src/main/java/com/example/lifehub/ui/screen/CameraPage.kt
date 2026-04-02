@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -48,6 +49,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 private val CoralOrange = Color(0xFFFF7F50)
+private val CameraCyan = Color(0xFF14D8E6)
 
 /** 拍照识别页面 用户可以拍摄菜单照片，识别菜品并查看营养信息 */
 @OptIn(ExperimentalPermissionsApi::class)
@@ -63,8 +65,6 @@ fun CameraPage(navController: NavController) {
         // 状态管理
         var capturedImageUri by remember { mutableStateOf<Uri?>(null) }
         var showPreview by remember { mutableStateOf(false) }
-        var selectedTab by remember { mutableStateOf(0) } // 0概览 1拍照 2历史
-
         // 识别状态
         val recognitionState by foodViewModel.recognitionState.collectAsState()
 
@@ -85,15 +85,16 @@ fun CameraPage(navController: NavController) {
                         foodViewModel.getLatestRecognition(userId)
                 }
         }
-        // 仅在进入“拍照识别”Tab时请求权限
-        LaunchedEffect(selectedTab) {
-                if (selectedTab == 1 && !cameraPermissionState.status.isGranted) {
+
+        // 进入页面即请求权限
+        LaunchedEffect(Unit) {
+                if (!cameraPermissionState.status.isGranted) {
                         cameraPermissionState.launchPermissionRequest()
                 }
         }
 
         // 显示照片预览
-        if (selectedTab == 1 && showPreview && capturedImageUri != null) {
+        if (showPreview && capturedImageUri != null) {
                 ImagePreviewScreen(
                         imageUri = capturedImageUri!!,
                         onConfirm = {
@@ -113,73 +114,48 @@ fun CameraPage(navController: NavController) {
         }
 
         // 主相机界面
-        Column(modifier = Modifier.fillMaxSize().background(HomeBackgroundGradient)) {
-                GlassCard(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        elevation = 8.dp
-                ) {
-                        TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
-                                listOf("今日概览", "拍照识别", "历史记录").forEachIndexed { index, title ->
-                                        Tab(
-                                                selected = selectedTab == index,
-                                                onClick = { selectedTab = index },
-                                                text = { Text(title, fontSize = 13.sp) }
-                                        )
+        Column(
+                modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                                Brush.verticalGradient(
+                                        colors = listOf(Color(0xFF1C1E23), Color(0xFF111216), Color(0xFF1C1E23))
+                                )
+                        )
+        ) {
+                if (!cameraPermissionState.status.isGranted) {
+                        PermissionDeniedContent(
+                                onRequestPermission = {
+                                        cameraPermissionState.launchPermissionRequest()
+                                },
+                                onBack = { navController.navigateUp() }
+                        )
+                } else {
+                        Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                        ) {
+                                IconButton(onClick = { navController.navigateUp() }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
                                 }
-                        }
-                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("AI拍照识别菜单", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
 
-                when (selectedTab) {
-                        0 -> FoodOverviewPanel(
-                                navController = navController,
-                                userId = userId,
-                                recognitionState = recognitionState,
-                                onGoCapture = { selectedTab = 1 }
-                        )
-                        2 -> FoodHistoryPanel(
-                                navController = navController,
-                                userId = userId,
-                                recognitionState = recognitionState,
-                                onGoCapture = { selectedTab = 1 }
-                        )
-                        else -> {
-                                if (!cameraPermissionState.status.isGranted) {
-                                        PermissionDeniedContent(
-                                                onRequestPermission = {
-                                                        cameraPermissionState.launchPermissionRequest()
-                                                },
-                                                onBack = { navController.navigateUp() }
-                                        )
-                                } else {
+                                }
+
+                        }
+
                 // 相机预览区域
                 GlassCard(
-                        modifier = Modifier.fillMaxWidth().height(400.dp).padding(16.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = 12.dp
+                        modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        elevation = 0.dp
                 ) {
                 Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                 ) {
-                        // 返回按钮
-                        IconButton(
-                                onClick = { navController.navigateUp() },
-                                modifier =
-                                        Modifier.align(Alignment.TopStart)
-                                                .padding(16.dp)
-                                                .background(
-                                                        Color.White.copy(alpha = 0.2f),
-                                                        CircleShape
-                                                )
-                        ) {
-                                Icon(
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "返回",
-                                        tint = TextPrimary
-                                )
-                        }
-
                         // 相机预览
                         CameraPreview(
                                 controller = cameraController,
@@ -192,7 +168,7 @@ fun CameraPage(navController: NavController) {
                                         Modifier.size(280.dp, 200.dp)
                                                 .border(
                                                         width = 2.dp,
-                                                        color = Color.White.copy(alpha = 0.7f),
+                                                        color = CameraCyan,
                                                         shape = RoundedCornerShape(12.dp)
                                                 )
                         ) {
@@ -204,46 +180,51 @@ fun CameraPage(navController: NavController) {
 
                         // 提示文字
                         Text(
-                                text = "将菜单置于框内",
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.align(Alignment.Center).offset(y = 75.dp)
+                                text = "俯拍且距离20CM左右，识别更准哦",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
                         )
+                }
+                }
 
-                        // 拍照按钮
+                Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                Text("相册", color = Color.White, fontSize = 12.sp)
+                        }
+
                         Box(
-                                modifier =
-                                        Modifier.align(Alignment.BottomCenter)
-                                                .padding(bottom = 40.dp)
-                                                .size(75.dp)
-                                                .border(4.dp, Color.White, CircleShape)
-                                                .padding(4.dp)
-                                                .clip(CircleShape)
-                                                .background(FreshBlue)
-                                                .clickable {
-                                                        cameraController.takePicture(context) { uri
-                                                                ->
-                                                                capturedImageUri = uri
-                                                                showPreview = true
-                                                        }
-                                                },
+                                modifier = Modifier
+                                        .size(78.dp)
+                                        .clip(CircleShape)
+                                        .background(CameraCyan)
+                                        .clickable {
+                                                cameraController.takePicture(context) { uri ->
+                                                        capturedImageUri = uri
+                                                        showPreview = true
+                                                }
+                                        },
                                 contentAlignment = Alignment.Center
                         ) {
-                                Icon(
-                                        Icons.Default.CameraAlt,
-                                        contentDescription = "拍照",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(32.dp)
-                                )
+                                Icon(Icons.Default.CameraAlt, contentDescription = "拍照", tint = Color.White, modifier = Modifier.size(32.dp))
                         }
-                }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.Bolt, contentDescription = null, tint = Color.Transparent, modifier = Modifier.size(24.dp))
+                                Text("", color = Color.Transparent, fontSize = 12.sp)
+                        }
                 }
 
                 // 识别结果区域
                 GlassCard(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = 10.dp
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = 0.dp
                 ) {
                         Column(modifier = Modifier.padding(24.dp)) {
                                 Row(
@@ -255,7 +236,7 @@ fun CameraPage(navController: NavController) {
                                                 text = "识别结果",
                                                 fontSize = 20.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
+                                                color = Color.Black
                                         )
                                         if (recognitionState is MenuRecognitionState.Success &&
                                                         userId != null
@@ -295,7 +276,7 @@ fun CameraPage(navController: NavController) {
                                                         Text(
                                                                 text = "共${successState.dishes.size}道",
                                                                 fontSize = 12.sp,
-                                                                color = Color(0xFF9CA3AF)
+                                                                color = Color(0xFFC4CAD4)
                                                         )
                                                 }
                                         }
@@ -331,7 +312,7 @@ fun CameraPage(navController: NavController) {
                                                                 )
                                                                 Text(
                                                                         text = "正在识别菜单...",
-                                                                        color = Color(0xFF9CA3AF),
+                                                                        color = Color(0xFFC4CAD4),
                                                                         fontSize = 14.sp
                                                                 )
                                                                 Spacer(
@@ -343,7 +324,7 @@ fun CameraPage(navController: NavController) {
                                                                 Text(
                                                                         text =
                                                                                 "AI正在分析菜品，可能需要较长时间，请耐心等待",
-                                                                        color = Color(0xFF9CA3AF),
+                                                                        color = Color(0xFFC4CAD4),
                                                                         fontSize = 12.sp
                                                                 )
                                                         }
@@ -414,7 +395,7 @@ fun CameraPage(navController: NavController) {
                                                         ) {
                                                                 Text(
                                                                         text = "未识别到菜品，请重试",
-                                                                        color = Color(0xFF9CA3AF),
+                                                                        color = Color(0xFFC4CAD4),
                                                                         fontSize = 14.sp
                                                                 )
                                                         }
@@ -491,10 +472,7 @@ fun CameraPage(navController: NavController) {
                                                                         Text(
                                                                                 text =
                                                                                         "请先登录以保存识别结果",
-                                                                                color =
-                                                                                        Color(
-                                                                                                0xFF9CA3AF
-                                                                                        ),
+                                                                                color = Color(0xFFC4CAD4),
                                                                                 fontSize = 14.sp
                                                                         )
                                                                         Spacer(
@@ -505,17 +483,14 @@ fun CameraPage(navController: NavController) {
                                                                         )
                                                                         Text(
                                                                                 text = "点击拍照按钮开始识别",
-                                                                                color =
-                                                                                        Color(
-                                                                                                0xFF9CA3AF
-                                                                                        ),
+                                                                                color = Color(0xFFC4CAD4),
                                                                                 fontSize = 12.sp
                                                                         )
                                                                 }
                                                         } else {
                                                                 Text(
                                                                         text = "点击拍照按钮开始识别",
-                                                                        color = Color(0xFF9CA3AF),
+                                                                        color = Color(0xFFC4CAD4),
                                                                         fontSize = 14.sp
                                                                 )
                                                         }
@@ -524,14 +499,12 @@ fun CameraPage(navController: NavController) {
                                 }
                         }
                 }
-                                }
-                        }
                 }
         }
 
         // 初始化相机
-        LaunchedEffect(selectedTab, cameraPermissionState.status.isGranted) {
-                if (selectedTab == 1 && cameraPermissionState.status.isGranted) {
+        LaunchedEffect(cameraPermissionState.status.isGranted) {
+                if (cameraPermissionState.status.isGranted) {
                         cameraController.startCamera(lifecycleOwner)
                 }
         }
@@ -863,7 +836,7 @@ fun BoxScope.CornerMarker(alignment: Alignment) {
                 modifier =
                         Modifier.align(alignment)
                                 .size(24.dp)
-                                .border(width = 4.dp, color = FreshBlue, shape = shape)
+                                .border(width = 4.dp, color = CameraCyan, shape = shape)
         )
 }
 

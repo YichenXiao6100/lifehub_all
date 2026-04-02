@@ -23,6 +23,7 @@ sealed class BottomNavItem(val screen: Screen, val label: String, val icon: Imag
     object Home : BottomNavItem(Screen.Home, "首页", Icons.Filled.Home)
     object Food : BottomNavItem(Screen.DietCenter, "餐饮", Icons.Filled.Restaurant)
     object Trip : BottomNavItem(Screen.TripPlanning, "运动", Icons.Filled.DirectionsRun)
+    object Discover : BottomNavItem(Screen.Discover, "发现", Icons.Filled.Explore)
     object Profile : BottomNavItem(Screen.Profile, "我的", Icons.Filled.Person)
 }
 
@@ -35,6 +36,7 @@ fun MainNavigation() {
                     BottomNavItem.Home,
                     BottomNavItem.Food,
                     BottomNavItem.Trip,
+                        BottomNavItem.Discover,
                     BottomNavItem.Profile
             )
 
@@ -50,6 +52,7 @@ fun MainNavigation() {
                                     Screen.Home.route,
                                     Screen.DietCenter.route,
                                     Screen.TripPlanning.route,
+                                    Screen.Recommendation.route,
                                     Screen.Profile.route
                                 )
 
@@ -126,6 +129,8 @@ fun MainNavigation() {
             composable(Screen.TripList.route) { TripListPage(navController = navController) }
 
             composable(Screen.Profile.route) { ProfilePage(navController = navController) }
+
+            composable(Screen.HealthInfo.route) { HealthInfoPage(navController = navController) }
 
             composable(Screen.TodayDietRecords.route) {
                 DietRecordsMergedPage(navController = navController)
@@ -263,6 +268,10 @@ fun MainNavigation() {
             }
 
             // Phase 42: 个性化菜品推荐
+            composable(Screen.Discover.route) {
+                DiscoverEmptyPage()
+            }
+
             composable(Screen.Recommendation.route) {
                 RecommendationPage(navController = navController)
             }

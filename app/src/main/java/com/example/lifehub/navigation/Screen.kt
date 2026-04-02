@@ -3,6 +3,8 @@ package com.example.lifehub.navigation
 /** 应用页面路由定义 */
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
+    object Discover : Screen("discover")
+
     // 饮食中心页面
     object DietCenter : Screen("diet_center")
     object Home : Screen("home")
@@ -16,6 +18,7 @@ sealed class Screen(val route: String) {
     }
     object TripList : Screen("trip_list")
     object Profile : Screen("profile")
+    object HealthInfo : Screen("health_info")
     object Login : Screen("login")
     object Register : Screen("register")
 

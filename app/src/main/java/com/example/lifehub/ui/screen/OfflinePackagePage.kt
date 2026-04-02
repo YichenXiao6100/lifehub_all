@@ -106,11 +106,7 @@ fun OfflinePackagePage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.White, BackgroundGradientStart, BackgroundBeige)
-                    )
-                )
+                .background(Color(0xFFF1F4F7))
                 .padding(innerPadding)
         ) {
             LazyColumn(
