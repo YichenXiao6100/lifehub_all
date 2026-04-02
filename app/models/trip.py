@@ -19,6 +19,7 @@ class GenerateTripRequest(BaseModel):
     preferences: Optional[TripPreferences] = Field(None, description="用户偏好")
     latitude: Optional[float] = Field(None, description="用户当前位置纬度", ge=-90, le=90)
     longitude: Optional[float] = Field(None, description="用户当前位置经度", ge=-180, le=180)
+    sessionId: Optional[int] = Field(None, description="AI对话会话ID（用于保存对话记录）", gt=0)
 
     class Config:
         json_schema_extra = {

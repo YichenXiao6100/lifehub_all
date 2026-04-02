@@ -3,6 +3,7 @@
 """
 from __future__ import annotations
 
+import json
 import hashlib
 import logging
 import re
@@ -10,6 +11,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -22,6 +24,7 @@ from app.models.discovery import DiscoveryListData
 from app.models.discovery import DiscoveryListResponse
 
 logger = logging.getLogger(__name__)
+CACHE_FILE = Path(__file__).resolve().parents[2] / "cache" / "discovery_articles.json"
 
 
 @dataclass
@@ -29,6 +32,53 @@ class _FeedSource:
     name: str
     url: str
     category: str
+
+
+class _ArticleLinkParser:
+    def __init__(self) -> None:
+        from html.parser import HTMLParser
+
+        class _Parser(HTMLParser):
+            def __init__(self) -> None:
+                super().__init__()
+                self.anchors: list[tuple[str, str]] = []
+                self._current_href: str | None = None
+                self._current_text: list[str] = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag.lower() != "a":
+                    return
+                attrs_map = dict(attrs)
+                href = attrs_map.get("href")
+                if href:
+                    self._current_href = href
+                    self._current_text = []
+
+            def handle_data(self, data):
+                if self._current_href is not None:
+                    text = data.strip()
+                    if text:
+                        self._current_text.append(text)
+
+            def handle_endtag(self, tag):
+                if tag.lower() != "a":
+                    return
+                if self._current_href is None:
+                    return
+                text = " ".join(self._current_text).strip()
+                if text:
+                    self.anchors.append((self._current_href, text))
+                self._current_href = None
+                self._current_text = []
+
+        self._parser = _Parser()
+
+    def feed(self, html_text: str) -> None:
+        self._parser.feed(html_text)
+
+    @property
+    def anchors(self) -> list[tuple[str, str]]:
+        return self._parser.anchors
 
 
 FEED_SOURCES: list[_FeedSource] = [
@@ -91,6 +141,45 @@ def _extract_image(item: ET.Element) -> str | None:
     return None
 
 
+def _decode_response_text(resp: requests.Response, source: _FeedSource) -> str:
+    content_type = (resp.headers.get("content-type") or "").lower()
+    if "charset=" in content_type:
+        charset = content_type.split("charset=", 1)[1].split(";", 1)[0].strip()
+        try:
+            return resp.content.decode(charset, errors="replace")
+        except Exception:
+            pass
+
+    if "people.com.cn" in source.url:
+        for charset in ("utf-8", "gb18030", "gbk"):
+            try:
+                return resp.content.decode(charset, errors="replace")
+            except Exception:
+                continue
+
+    if resp.encoding and resp.encoding.lower() not in {"iso-8859-1", "ascii"}:
+        try:
+            return resp.content.decode(resp.encoding, errors="replace")
+        except Exception:
+            pass
+
+    apparent = resp.apparent_encoding
+    if apparent:
+        try:
+            return resp.content.decode(apparent, errors="replace")
+        except Exception:
+            pass
+
+    return resp.content.decode("utf-8", errors="replace")
+
+
+def _looks_like_mojibake(value: str) -> bool:
+    if not value:
+        return False
+    suspicious = sum(1 for ch in value if ch in "ÃÂçæåèéêëìíîïòóôöùúûüÿÑØø")
+    return suspicious >= 2
+
+
 def _parse_feed_xml(xml_text: str, source: _FeedSource) -> list[DiscoveryArticleSummary]:
     root = ET.fromstring(xml_text)
     items = root.findall(".//item")
@@ -124,13 +213,63 @@ def _parse_feed_xml(xml_text: str, source: _FeedSource) -> list[DiscoveryArticle
     return results
 
 
+def _parse_html_article_list(html_text: str, source: _FeedSource) -> list[DiscoveryArticleSummary]:
+    from urllib.parse import urljoin
+
+    parser = _ArticleLinkParser()
+    parser.feed(html_text)
+
+    seen: set[str] = set()
+    results: list[DiscoveryArticleSummary] = []
+    for href, title in parser.anchors:
+        full_url = urljoin(source.url, href)
+        if "/n1/" not in full_url:
+            continue
+        if full_url in seen:
+            continue
+        seen.add(full_url)
+
+        clean_title = _strip_html(title)
+        if len(clean_title) < 4:
+            continue
+
+        article_id = _build_article_id(source.name, full_url, clean_title)
+        results.append(
+            DiscoveryArticleSummary(
+                id=article_id,
+                title=clean_title,
+                summary=clean_title,
+                cover_image=None,
+                source_name=source.name,
+                source_url=source.url,
+                article_url=full_url,
+                category=source.category,
+                tags=DEFAULT_TAGS,
+                publish_time=datetime.now(timezone.utc).isoformat(),
+            )
+        )
+
+    return results
+
+
 def _fetch_source(source: _FeedSource) -> list[DiscoveryArticleSummary]:
     try:
-        resp = requests.get(source.url, timeout=8)
+        resp = requests.get(
+            source.url,
+            timeout=8,
+            headers={
+                "User-Agent": "LifeHub/1.0 (+https://example.com)",
+                "Accept": "application/rss+xml,application/xml,text/xml,text/html;q=0.9,*/*;q=0.8",
+            },
+        )
         if resp.status_code != 200:
             logger.warning("抓取来源失败: %s, code=%s", source.url, resp.status_code)
             return []
-        return _parse_feed_xml(resp.text, source)
+        page_text = _decode_response_text(resp, source)
+        try:
+            return _parse_feed_xml(page_text, source)
+        except Exception:
+            return _parse_html_article_list(page_text, source)
     except Exception as e:
         logger.warning("抓取来源异常: %s, error=%s", source.url, str(e))
         return []
@@ -166,6 +305,38 @@ def _fallback_articles() -> list[DiscoveryArticleSummary]:
     ]
 
 
+def _load_cached_articles() -> list[DiscoveryArticleSummary]:
+    if not CACHE_FILE.exists():
+        return []
+
+    try:
+        payload = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        items = payload.get("items", []) if isinstance(payload, dict) else []
+        loaded_items = [DiscoveryArticleSummary.model_validate(item) for item in items]
+        if loaded_items and _looks_like_mojibake(loaded_items[0].title):
+            logger.warning("发现页缓存疑似乱码，忽略旧缓存")
+            return []
+        return loaded_items
+    except Exception as e:
+        logger.warning("读取发现页缓存失败: %s", str(e))
+        return []
+
+
+def _save_cached_articles(items: list[DiscoveryArticleSummary]) -> None:
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "items": [item.model_dump() for item in items],
+        }
+        CACHE_FILE.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception as e:
+        logger.warning("写入发现页缓存失败: %s", str(e))
+
+
 def _sort_articles(items: list[DiscoveryArticleSummary]) -> list[DiscoveryArticleSummary]:
     return sorted(items, key=lambda x: x.publish_time, reverse=True)
 
@@ -194,7 +365,14 @@ def get_discovery_list(
         all_items.extend(_fetch_source(source))
 
     if not all_items:
-        all_items = _fallback_articles()
+        cached_items = _load_cached_articles()
+        if cached_items:
+            logger.info("发现页使用本地缓存，数量=%s", len(cached_items))
+            all_items = cached_items
+        else:
+            all_items = _fallback_articles()
+    else:
+        _save_cached_articles(all_items)
 
     all_items = _sort_articles(all_items)
 
@@ -259,10 +437,15 @@ def refresh_discovery_sources() -> dict[str, Any]:
     """主动触发抓取，便于前端下拉刷新时调用。"""
     total = 0
     source_count = 0
+    fetched_items: list[DiscoveryArticleSummary] = []
     for source in FEED_SOURCES:
         items = _fetch_source(source)
         source_count += 1
         total += len(items)
+        fetched_items.extend(items)
+
+    if fetched_items:
+        _save_cached_articles(fetched_items)
 
     return {
         "source_count": source_count,

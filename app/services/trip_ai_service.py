@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 # 尝试导入地理编码库（可选）
 try:
     from geopy.geocoders import Nominatim
+    from geopy.exc import GeocoderTimedOut, GeocoderServiceError
     GEOCODING_AVAILABLE = True
 except ImportError:
     GEOCODING_AVAILABLE = False

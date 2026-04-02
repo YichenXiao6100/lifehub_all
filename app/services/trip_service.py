@@ -6,6 +6,7 @@ from typing import List, Dict, Any, Tuple, Optional
 import os
 import math
 import logging
+import json
 from pathlib import Path
 
 from fastapi import HTTPException, status
@@ -46,6 +47,7 @@ from app.models.trip import (
     TileBounds,
 )
 from app.services.trip_ai_service import get_trip_ai_service
+from app.services.chat_service import get_chat_service
 from app.services.mets_service import METsService
 from app.services.weather_service import get_weather_service
 from app.services.offline_package_service import OfflinePackageService
@@ -55,6 +57,7 @@ logger = logging.getLogger(__name__)
 ROUTE_DEBUG_LOG_PATH = Path(__file__).resolve().parents[2] / "route_debug.log"
 
 ai_service = get_trip_ai_service()
+chat_service = get_chat_service()
 
 
 def _route_debug(message: str, level: str = "info") -> None:
@@ -225,8 +228,36 @@ def _tool_persist_trip(
     trip_plan = trip_plan_crud.save_trip_plan(db, trip_plan)
     trip_items = trip_item_crud.get_trip_items_by_trip_id_simple(db, trip_plan.id)
     trip_response = _trip_plan_to_data(trip_plan, trip_items, user_weight)
+    _save_trip_assistant_message(db, request, trip_plan, trip_response, "legacy")
     print(f"[Agent工具] 【落库保存行程】完成 tripId={trip_plan.id} items={len(trip_items)}")
     return GenerateTripResponse(code=200, message="运动计划生成成功", data=trip_response)
+
+
+def _save_trip_assistant_message(
+    db: Session,
+    request: GenerateTripRequest,
+    trip_plan: TripPlan,
+    trip_response: TripData,
+    flow_type: str,
+) -> None:
+    session_id = getattr(request, "sessionId", None)
+    if not session_id:
+        return
+
+    trace_json = trip_response.agentTrace if trip_response and trip_response.agentTrace else None
+    assistant_content = f"已生成计划：{trip_response.title}，点击下方可查看详情。"
+    try:
+        chat_service.save_assistant_message(
+            db=db,
+            session_id=session_id,
+            user_id=request.userId,
+            content=assistant_content,
+            trip_id=trip_plan.id,
+            flow_type=flow_type,
+            trace_json=trace_json,
+        )
+    except Exception as e:
+        logger.warning("保存AI回复到会话失败 session_id=%s err=%s", session_id, e)
 
 
 def _generate_trip_legacy(db: Session, request: GenerateTripRequest) -> GenerateTripResponse:
@@ -254,10 +285,11 @@ def _generate_trip_legacy(db: Session, request: GenerateTripRequest) -> Generate
 def generate_trip(db: Session, request: GenerateTripRequest) -> GenerateTripResponse:
     try:
         if not _env_flag_enabled(TRIP_AGENT_ENABLED_ENV):
-            return _generate_trip_legacy(db, request)
+            response = _generate_trip_legacy(db, request)
+            return response
 
         orchestrator = TripAgentOrchestrator(route_debug=_route_debug)
-        return orchestrator.run(
+        response = orchestrator.run(
             db=db,
             request=request,
             tool_get_user_context=_tool_get_user_context,
@@ -266,6 +298,7 @@ def generate_trip(db: Session, request: GenerateTripRequest) -> GenerateTripResp
             tool_persist_trip=_tool_persist_trip,
             legacy_fallback=lambda: _generate_trip_legacy(db, request),
         )
+        return response
 
     except ValueError as e:
         db.rollback()

@@ -68,6 +68,8 @@ def init_db():
     import app.db_models.meal_comparison
     import app.db_models.exercise_record
     import app.db_models.ai_call_log
+    import app.db_models.chat_session
+    import app.db_models.chat_message
     
     # 创建所有表
     Base.metadata.create_all(bind=engine)

@@ -8,6 +8,8 @@ from app.db_models.trip_item import TripItem
 from app.db_models.menu_recognition import MenuRecognition
 from app.db_models.meal_comparison import MealComparison
 from app.db_models.ai_call_log import AiCallLog
+from app.db_models.chat_session import ChatSession
+from app.db_models.chat_message import ChatMessage
 
-__all__ = ["User", "DietRecord", "TripPlan", "TripItem", "MenuRecognition", "MealComparison", "AiCallLog"]
+__all__ = ["User", "DietRecord", "TripPlan", "TripItem", "MenuRecognition", "MealComparison", "AiCallLog", "ChatSession", "ChatMessage"]
 

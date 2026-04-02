@@ -20,6 +20,7 @@ from app.routers import trip as trip_router
 from app.routers import weather as weather_router
 from app.routers import stats as stats_router
 from app.routers import exercise as exercise_router
+from app.routers import chat as chat_router
 from app.routers import discovery as discovery_router
 
 # 导入数据库
@@ -82,6 +83,7 @@ app.include_router(trip_router.router)
 app.include_router(weather_router.router)
 app.include_router(stats_router.router)
 app.include_router(exercise_router.router)
+app.include_router(chat_router.router)
 app.include_router(discovery_router.router)
 
 
