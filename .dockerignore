@@ -14,9 +14,19 @@ cache
 offline_packages
 
 uploads
-
+.history
 test
 docs
 
 .env
+.env.txt
 *.log
+route_debug.log
+docker-compose.yml
+Dockerfile
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
