@@ -52,6 +52,7 @@ fun MainNavigation() {
                                     Screen.Home.route,
                                     Screen.DietCenter.route,
                                     Screen.TripPlanning.route,
+                                    Screen.Discover.route,
                                     Screen.Recommendation.route,
                                     Screen.Profile.route
                                 )
@@ -267,11 +268,18 @@ fun MainNavigation() {
                 )
             }
 
-            // Phase 42: 个性化菜品推荐
+            // 发现页面
             composable(Screen.Discover.route) {
-                DiscoverEmptyPage()
+                DiscoveryPage(navController = navController)
             }
 
+            // 文章详情页面
+            composable(Screen.ArticleDetail.route) { backStackEntry ->
+                val articleId = backStackEntry.arguments?.getString("article_id") ?: ""
+                ArticleDetailPage(articleId = articleId, navController = navController)
+            }
+
+            // Phase 42: 个性化菜品推荐
             composable(Screen.Recommendation.route) {
                 RecommendationPage(navController = navController)
             }

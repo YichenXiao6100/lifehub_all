@@ -4,6 +4,9 @@ package com.example.lifehub.navigation
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
     object Discover : Screen("discover")
+    object ArticleDetail : Screen("article_detail/{article_id}") {
+        fun createRoute(articleId: String) = "article_detail/$articleId"
+    }
 
     // 饮食中心页面
     object DietCenter : Screen("diet_center")

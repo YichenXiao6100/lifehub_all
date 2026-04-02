@@ -20,15 +20,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,10 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.example.lifehub.data.AgentTraceStep
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
 import com.example.lifehub.viewmodel.GenerateTripState
-import com.example.lifehub.viewmodel.RecentTripsState
 import com.example.lifehub.viewmodel.TripViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
@@ -76,7 +73,9 @@ import kotlinx.coroutines.withContext
 private data class AgentMessage(
         val role: String,
         val content: String,
-        val tripId: Int? = null
+    val tripId: Int? = null,
+    val flowType: String? = null,
+    val trace: List<AgentTraceStep> = emptyList()
 )
 
 private val PlanBgTop = Color(0xFFF2F5F8)
@@ -85,6 +84,8 @@ private val PlanPrimary = Color(0xFF263140)
 private val PlanSub = Color(0xFF8896A5)
 private val PlanAccent = Color(0xFF4D6FA4)
 private val PlanAccentSoft = Color(0xFFE8EEF6)
+private val PlanWarnBg = Color(0xFFFFF4E5)
+private val PlanWarnText = Color(0xFFB06700)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -122,8 +123,6 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
             }
 
     val generateTripState by tripViewModel.generateTripState.collectAsState()
-    val recentTripsState by tripViewModel.recentTripsState.collectAsState()
-
     var inputText by remember { mutableStateOf("") }
     val messages = remember {
         mutableStateListOf(
@@ -151,11 +150,28 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
     LaunchedEffect(generateTripState) {
         when (val state = generateTripState) {
             is GenerateTripState.Success -> {
+                val response = state.response
+                val tripPlan = response.data ?: return@LaunchedEffect
+                val trace = tripPlan.agentTrace ?: response.agentTrace ?: emptyList()
+                val flowType = response.flowType?.lowercase()
+                val traceSummary =
+                        if (trace.isNotEmpty()) {
+                            val totalLatency = trace.sumOf { it.latencyMs }
+                            "Agent执行${trace.size}步，总耗时${totalLatency}ms。"
+                        } else {
+                            ""
+                        }
+                val fallbackHint =
+                        if (flowType == "legacy") "系统已自动切换到标准流程。" else ""
+
                 messages.add(
                         AgentMessage(
                                 role = "assistant",
-                                content = "已生成计划：${state.tripPlan.title}，点击下方可查看详情。",
-                                tripId = state.tripPlan.tripId
+                                content =
+                                        "已生成计划：${tripPlan.title}，点击下方可查看详情。$traceSummary$fallbackHint",
+                                tripId = tripPlan.tripId,
+                                flowType = flowType,
+                                trace = trace
                         )
                 )
                 tripViewModel.resetGenerateTripState()
@@ -226,16 +242,7 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
 
             if (generateTripState is GenerateTripState.Loading) {
                 item {
-                    Surface(shape = RoundedCornerShape(16.dp), color = Color.White) {
-                        Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = PlanAccent)
-                            Text("正在生成个性化计划...", color = PlanSub, fontSize = 13.sp)
-                        }
-                    }
+                    AgentGeneratingCard()
                 }
             }
 
@@ -398,6 +405,14 @@ private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
                         color = if (isUser) Color.White else PlanPrimary,
                         lineHeight = 20.sp
                 )
+                if (!isUser && message.flowType != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowTypeBadge(flowType = message.flowType)
+                }
+                if (!isUser && message.trace.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AgentTraceCard(trace = message.trace)
+                }
                 if (message.tripId != null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     TextButton(onClick = { onViewPlan(message.tripId) }) {
@@ -406,5 +421,97 @@ private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AgentGeneratingCard() {
+    val pendingSteps =
+            listOf(
+                    "读取用户上下文",
+                    "读取今日摄入热量",
+                    "AI生成行程计划",
+                    "保存行程数据"
+            )
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White) {
+        Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = PlanAccent
+                )
+                Text("正在为你规划运动行程...", color = PlanPrimary, fontSize = 13.sp)
+            }
+            pendingSteps.forEachIndexed { index, stepName ->
+                Text(
+                        text = "${index + 1}. ⏳ $stepName",
+                        color = PlanSub,
+                        fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowTypeBadge(flowType: String) {
+    val isAgent = flowType == "agent"
+    val bgColor = if (isAgent) PlanAccentSoft else PlanWarnBg
+    val textColor = if (isAgent) PlanAccent else PlanWarnText
+    val text = if (isAgent) "流程类型：Agent智能编排" else "流程类型：Legacy自动降级"
+
+    Surface(shape = RoundedCornerShape(12.dp), color = bgColor) {
+        Text(
+                text = text,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun AgentTraceCard(trace: List<AgentTraceStep>) {
+    val totalLatency = trace.sumOf { it.latencyMs }
+    Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFF7FAFF)) {
+        Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                    text = "执行步骤 ${trace.size} 个，总耗时 ${totalLatency}ms",
+                    color = PlanPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+            )
+            trace.forEachIndexed { index, step ->
+                val statusIcon = if (step.ok) "✅" else "❌"
+                val retryText = if (step.attempt > 1) " (重试${step.attempt}次)" else ""
+                Text(
+                        text =
+                                "${index + 1}. $statusIcon ${toolDisplayName(step.tool)} · ${step.latencyMs}ms$retryText",
+                        color = if (step.ok) PlanSub else PlanWarnText,
+                        fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+private fun toolDisplayName(tool: String): String {
+    return when (tool) {
+        "tool_get_user_context" -> "读取用户上下文"
+        "tool_get_today_intake" -> "读取今日摄入热量"
+        "tool_generate_trip_data" -> "AI生成行程计划"
+        "tool_persist_trip" -> "保存行程数据"
+        else -> tool
     }
 }

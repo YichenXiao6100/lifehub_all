@@ -9,7 +9,16 @@ data class TripPlan(
         @SerializedName("destination") val destination: String?,
         @SerializedName("startDate") val startDate: String,
         @SerializedName("endDate") val endDate: String,
-        @SerializedName("items") val items: List<TripItem> = emptyList()
+        @SerializedName("items") val items: List<TripItem> = emptyList(),
+        @SerializedName("agentTrace") val agentTrace: List<AgentTraceStep>? = null
+)
+
+/** Agent执行轨迹单步信息 */
+data class AgentTraceStep(
+        @SerializedName("tool") val tool: String,
+        @SerializedName("ok") val ok: Boolean,
+        @SerializedName("attempt") val attempt: Int = 1,
+        @SerializedName("latency_ms") val latencyMs: Long = 0
 )
 
 /** 行程摘要数据模型（用于列表展示） */
@@ -48,7 +57,9 @@ data class GenerateTripRequest(
 data class GenerateTripResponse(
         @SerializedName("code") val code: Int,
         @SerializedName("message") val message: String?,
-        @SerializedName("data") val data: TripPlan?
+        @SerializedName("flowType") val flowType: String? = null,
+        @SerializedName("data") val data: TripPlan?,
+        @SerializedName("agentTrace") val agentTrace: List<AgentTraceStep>? = null
 )
 
 /** 获取行程详情响应 */

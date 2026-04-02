@@ -105,7 +105,7 @@ class TripViewModel : ViewModel() {
                         )
 
                 if (response.code == 200 && response.data != null) {
-                    _generateTripState.value = GenerateTripState.Success(response.data)
+                    _generateTripState.value = GenerateTripState.Success(response)
                 } else {
                     _generateTripState.value =
                             GenerateTripState.Error(response.message ?: "生成运动计划失败")
@@ -536,7 +536,7 @@ class TripViewModel : ViewModel() {
 sealed class GenerateTripState {
     object Idle : GenerateTripState()
     object Loading : GenerateTripState()
-    data class Success(val tripPlan: TripPlan) : GenerateTripState()
+    data class Success(val response: GenerateTripResponse) : GenerateTripState()
     data class Error(val message: String) : GenerateTripState()
 }
 

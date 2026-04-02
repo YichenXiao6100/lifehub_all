@@ -484,4 +484,40 @@ interface ApiService {
         suspend fun getAiCallLogStats(
                 @Query("user_id") userId: Int
         ): AiCallLogStatsResponse
+
+        // ==================== 发现文章服务 ====================
+
+        /**
+         * 获取文章列表 GET /api/discovery/articles
+         * @param limit 返回数量（默认10，最大50）
+         * @param offset 分页偏移
+         * @param keyword 关键词搜索（可选）
+         * @return 文章列表和分页信息
+         */
+        @GET("/api/discovery/articles")
+        suspend fun getArticles(
+                @Query("limit") limit: Int = 10,
+                @Query("offset") offset: Int = 0,
+                @Query("keyword") keyword: String? = null
+        ): ArticleListResponse
+
+        /**
+         * 获取文章详情 GET /api/discovery/articles/{article_id}
+         * @param articleId 文章ID
+         * @return 完整文章详情（含内容和统计信息）
+         */
+        @GET("/api/discovery/articles/{article_id}")
+        suspend fun getArticleDetail(
+                @Path("article_id") articleId: String
+        ): ArticleDetailResponse
+
+        /**
+         * 手动刷新文章（触发RSS抓取） POST /api/discovery/refresh
+         * @param request 刷新请求
+         * @return 刷新结果统计
+         */
+        @POST("/api/discovery/refresh")
+        suspend fun refreshArticles(
+                @Body request: RefreshArticlesRequest
+        ): RefreshArticlesResponse
 }
