@@ -48,7 +48,7 @@ async def generate_trip(
     - **latitude**: 用户当前位置纬度（可选）
     - **longitude**: 用户当前位置经度（可选）
     """
-    request.user_id = current_user.id  # 将当前用户ID注入请求对象
+    request.userId= current_user.id  # 将当前用户ID注入请求对象
     print(request)
     return trip_service.generate_trip(db, request)
 

@@ -20,6 +20,7 @@ from app.routers import trip as trip_router
 from app.routers import weather as weather_router
 from app.routers import stats as stats_router
 from app.routers import exercise as exercise_router
+from app.routers import discovery as discovery_router
 
 # 导入数据库
 from app.database import check_db_connection, init_db
@@ -53,8 +54,8 @@ async def lifespan(app: FastAPI):
 
 # 创建FastAPI应用
 app = FastAPI(
-    title="智能生活服务工具API",
-    description="提供餐饮营养分析、出行规划等AI驱动的生活服务",
+    title="银龄智护API",
+    description="提供老年健康管理、饮食分析与出行规划等AI驱动服务",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
@@ -81,13 +82,14 @@ app.include_router(trip_router.router)
 app.include_router(weather_router.router)
 app.include_router(stats_router.router)
 app.include_router(exercise_router.router)
+app.include_router(discovery_router.router)
 
 
 @app.get("/")
 async def root():
     """根路径"""
     return {
-        "message": "智能生活服务工具API",
+        "message": "银龄智护API",
         "version": "1.0.0",
         "docs": "/docs"
     }
