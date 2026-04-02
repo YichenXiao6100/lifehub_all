@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -20,14 +21,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +65,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.lifehub.data.AgentTraceStep
+import com.example.lifehub.data.ChatMessageData
+import com.example.lifehub.data.ChatMessagesState
+import com.example.lifehub.data.ChatSessionData
+import com.example.lifehub.data.ChatSessionsState
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
 import com.example.lifehub.viewmodel.GenerateTripState
@@ -69,6 +80,7 @@ import com.google.android.gms.location.Priority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 private data class AgentMessage(
         val role: String,
@@ -123,16 +135,20 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
             }
 
     val generateTripState by tripViewModel.generateTripState.collectAsState()
+    val chatSessionsState by tripViewModel.chatSessionsState.collectAsState()
+    val chatMessagesState by tripViewModel.chatMessagesState.collectAsState()
+    val currentChatSessionId by tripViewModel.currentChatSessionId.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
     var inputText by remember { mutableStateOf("") }
     val messages = remember {
-        mutableStateListOf(
-                AgentMessage("assistant", "你好，我是银龄智护运动助手。告诉我你的目标，我会生成可执行的餐后计划。")
-        )
+        mutableStateListOf<AgentMessage>()
     }
+    var pendingDeleteSessionId by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(userId) {
         if (isLoggedIn && userId != null) {
             tripViewModel.getRecentTrips(userId, 5)
+            tripViewModel.loadChatSessions(userId)
         }
     }
 
@@ -147,33 +163,40 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
         }
     }
 
+    LaunchedEffect(chatMessagesState) {
+        when (val state = chatMessagesState) {
+            is ChatMessagesState.Success -> {
+                messages.clear()
+                if (state.messages.isEmpty()) {
+                    messages.add(
+                        AgentMessage(
+                            role = "assistant",
+                            content = "你好，我是银龄智护运动助手。告诉我你的目标，我会生成可执行的餐后计划。"
+                        )
+                    )
+                } else {
+                    state.messages.forEach { message ->
+                        messages.add(message.toAgentMessage())
+                    }
+                }
+            }
+            is ChatMessagesState.Idle -> {
+                if (messages.isEmpty()) {
+                    messages.add(
+                        AgentMessage(
+                            role = "assistant",
+                            content = "你好，我是银龄智护运动助手。告诉我你的目标，我会生成可执行的餐后计划。"
+                        )
+                    )
+                }
+            }
+            else -> {}
+        }
+    }
+
     LaunchedEffect(generateTripState) {
         when (val state = generateTripState) {
             is GenerateTripState.Success -> {
-                val response = state.response
-                val tripPlan = response.data ?: return@LaunchedEffect
-                val trace = tripPlan.agentTrace ?: response.agentTrace ?: emptyList()
-                val flowType = response.flowType?.lowercase()
-                val traceSummary =
-                        if (trace.isNotEmpty()) {
-                            val totalLatency = trace.sumOf { it.latencyMs }
-                            "Agent执行${trace.size}步，总耗时${totalLatency}ms。"
-                        } else {
-                            ""
-                        }
-                val fallbackHint =
-                        if (flowType == "legacy") "系统已自动切换到标准流程。" else ""
-
-                messages.add(
-                        AgentMessage(
-                                role = "assistant",
-                                content =
-                                        "已生成计划：${tripPlan.title}，点击下方可查看详情。$traceSummary$fallbackHint",
-                                tripId = tripPlan.tripId,
-                                flowType = flowType,
-                                trace = trace
-                        )
-                )
                 tripViewModel.resetGenerateTripState()
             }
             is GenerateTripState.Error -> {
@@ -214,6 +237,30 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+        )
+
+        ChatSessionBar(
+            sessions = (chatSessionsState as? ChatSessionsState.Success)?.sessions.orEmpty(),
+            currentSessionId = currentChatSessionId,
+            onSessionClick = { sessionId ->
+                if (userId != null) {
+                    tripViewModel.selectChatSession(sessionId, userId)
+                }
+            },
+            onCreateSession = {
+                if (userId != null) {
+                    coroutineScope.launch {
+                        val newSessionId = tripViewModel.createChatSession(userId, "新对话")
+                        tripViewModel.loadChatSessions(userId)
+                        if (newSessionId != null) {
+                            tripViewModel.loadChatMessages(newSessionId, userId)
+                        } else {
+                            messages.clear()
+                        }
+                    }
+                }
+            },
+            onDeleteSession = { sessionId -> pendingDeleteSessionId = sessionId }
         )
 
         Row(
@@ -292,12 +339,14 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                             val prompt = inputText.trim()
                             messages.add(AgentMessage("user", prompt))
                             inputText = ""
-                            tripViewModel.generateTrip(
+                            if (userId != null) {
+                                tripViewModel.sendChatPrompt(
                                     userId = userId,
                                     query = prompt,
                                     latitude = userLocation?.first,
                                     longitude = userLocation?.second
-                            )
+                                )
+                            }
                         }),
                         colors =
                                 OutlinedTextFieldDefaults.colors(
@@ -321,12 +370,14 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                             val prompt = inputText.trim()
                             messages.add(AgentMessage("user", prompt))
                             inputText = ""
-                            tripViewModel.generateTrip(
+                            if (userId != null) {
+                                tripViewModel.sendChatPrompt(
                                     userId = userId,
                                     query = prompt,
                                     latitude = userLocation?.first,
                                     longitude = userLocation?.second
-                            )
+                                )
+                            }
                         },
                         shape = CircleShape,
                         color = PlanAccent
@@ -337,6 +388,25 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                 }
             }
         }
+    }
+
+    pendingDeleteSessionId?.let { sessionId ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSessionId = null },
+            title = { Text("删除会话") },
+            text = { Text("确定删除这个对话吗？删除后聊天记录也会一并移除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (userId != null) {
+                        tripViewModel.deleteChatSession(sessionId, userId)
+                    }
+                    pendingDeleteSessionId = null
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSessionId = null }) { Text("取消") }
+            }
+        )
     }
 }
 
@@ -418,6 +488,79 @@ private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
                     TextButton(onClick = { onViewPlan(message.tripId) }) {
                         Text("查看计划详情", color = PlanAccent, fontWeight = FontWeight.SemiBold)
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatSessionBar(
+    sessions: List<ChatSessionData>,
+    currentSessionId: Int?,
+    onSessionClick: (Int) -> Unit,
+    onCreateSession: () -> Unit,
+    onDeleteSession: (Int) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("会话列表", color = PlanPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            TextButton(onClick = onCreateSession) {
+                Text("新建对话", color = PlanAccent)
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(sessions) { session ->
+                val selected = session.id == currentSessionId
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (selected) PlanAccent else Color.White,
+                    modifier = Modifier.clickable { onSessionClick(session.id) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = session.title,
+                            color = if (selected) Color.White else PlanPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                        IconButton(onClick = { onDeleteSession(session.id) }, modifier = Modifier.size(18.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "删除会话",
+                                tint = if (selected) Color.White else PlanSub,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PlanAccentSoft,
+                    modifier = Modifier.clickable(onClick = onCreateSession)
+                ) {
+                    Text(
+                        text = "+",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = PlanAccent,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -514,4 +657,14 @@ private fun toolDisplayName(tool: String): String {
         "tool_persist_trip" -> "保存行程数据"
         else -> tool
     }
+}
+
+private fun ChatMessageData.toAgentMessage(): AgentMessage {
+    return AgentMessage(
+        role = role,
+        content = content,
+        tripId = tripId,
+        flowType = flowType,
+        trace = traceJson.orEmpty()
+    )
 }
