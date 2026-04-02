@@ -45,6 +45,7 @@ async def analyze_food(request: FoodRequest):
 async def recognize_menu(
     image: UploadFile = File(..., description="菜单图片文件"),
     userId: Optional[str] = Form(None, description="用户ID（可选）"),
+    current_user = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
     """
@@ -53,26 +54,28 @@ async def recognize_menu(
     - **image**: 菜单图片文件
     - **userId**: 用户ID（可选，用于根据健康目标生成推荐）
     """
-    return food_service.recognize_menu(db, image, userId)
+    return food_service.recognize_menu(db, image, userId or (current_user.id if current_user else None))
 
 
 @router.get("/latest-recognition")
 async def get_latest_recognition(
     userId: Optional[int] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user_optional)
 ):
     """
     获取用户最新的菜单识别结果
 
     - **userId**: 用户ID（可选）
     """
-    return food_service.get_latest_recognition(db, userId)
+    return food_service.get_latest_recognition(db, userId or (current_user.id if current_user else None))
 
 
 @router.post("/record", response_model=ApiResponse)
 async def add_diet_record(
     request: AddDietRecordRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     添加饮食记录
@@ -86,40 +89,44 @@ async def add_diet_record(
     - **mealType**: 餐次（早餐/午餐/晚餐/加餐 或 breakfast/lunch/dinner/snack）
     - **recordDate**: 记录日期（YYYY-MM-DD格式）
     """
+    request.userId = current_user.id
     return diet_record_service.add_diet_record(db, request)
 
 
 @router.get("/records", response_model=DietRecordsByDateResponse)
 async def get_diet_records(
     userId: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     获取用户所有饮食记录，按日期划分
 
     - **userId**: 用户ID
     """
-    return diet_record_service.get_diet_records(db, userId)
+    return diet_record_service.get_diet_records(db, current_user.id)
 
 
 @router.get("/records/today", response_model=DietRecordsByDateResponse)
 async def get_today_diet_records(
     userId: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     获取用户今天的饮食记录
 
     - **userId**: 用户ID
     """
-    return diet_record_service.get_today_diet_records(db, userId)
+    return diet_record_service.get_today_diet_records(db, current_user.id)
 
 
 @router.put("/diet/{record_id}", response_model=ApiResponse)
 async def update_diet_record(
     record_id: int,
     request: UpdateDietRecordRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     更新饮食记录
@@ -134,6 +141,7 @@ async def update_diet_record(
     - **mealType**: 餐次（可选）
     - **recordDate**: 记录日期（可选）
     """
+    request.userId = current_user.id
     return diet_record_service.update_diet_record(db, record_id, request)
 
 
@@ -141,7 +149,8 @@ async def update_diet_record(
 async def delete_diet_record(
     record_id: int,
     userId: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     删除饮食记录
@@ -149,7 +158,7 @@ async def delete_diet_record(
     - **record_id**: 记录ID
     - **userId**: 用户ID（用于权限校验，只能删除自己的记录）
     """
-    return diet_record_service.delete_diet_record(db, record_id, userId)
+    return diet_record_service.delete_diet_record(db, record_id, current_user.id)
 
 
 @router.get("/health")
@@ -203,7 +212,8 @@ async def get_food_recommendations(
     user_id: int,
     meal_type: str = "lunch",
     limit: int = 5,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     获取个性化菜品推荐
@@ -219,7 +229,7 @@ async def get_food_recommendations(
     - **meal_type**: 餐次（breakfast/lunch/dinner/snack，默认lunch）
     - **limit**: 返回推荐数量（默认5）
     """
-    return food_service.get_food_recommendations(db, user_id, meal_type, limit)
+    return food_service.get_food_recommendations(db, current_user.id, meal_type, limit)
 
 
 # ==================== 餐前餐后对比接口 (Phase 11) ====================
@@ -231,7 +241,8 @@ ensure_upload_dir = food_service.ensure_upload_dir
 async def upload_before_meal_image(
     image: UploadFile = File(..., description="餐前食物图片"),
     user_id: int = Form(..., description="用户ID"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     上传餐前图片
@@ -250,7 +261,7 @@ async def upload_before_meal_image(
     - before_features: AI识别的菜品特征（菜品列表、估算热量等）
     - status: 记录状态（pending_after表示等待餐后图片上传）
     """
-    return await food_service.upload_before_meal_image(db, image, user_id)
+    return await food_service.upload_before_meal_image(db, image, current_user.id)
 
 
 # ==================== Phase 12: 餐后图片上传与对比计算 ====================

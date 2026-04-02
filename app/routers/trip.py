@@ -28,6 +28,7 @@ from app.models.trip import (
 )
 from app.database import get_db
 from app.services import trip_service
+from app.dependencies import get_current_user
 
 router = APIRouter(prefix="/api/trip", tags=["运动规划"])
 
@@ -35,7 +36,8 @@ router = APIRouter(prefix="/api/trip", tags=["运动规划"])
 @router.post("/generate", response_model=GenerateTripResponse)
 async def generate_trip(
     request: GenerateTripRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     生成运动计划（餐后运动规划）
@@ -46,7 +48,8 @@ async def generate_trip(
     - **latitude**: 用户当前位置纬度（可选）
     - **longitude**: 用户当前位置经度（可选）
     """
-    # print(request)
+    request.user_id = current_user.id  # 将当前用户ID注入请求对象
+    print(request)
     return trip_service.generate_trip(db, request)
 
 
@@ -57,14 +60,15 @@ _trip_plan_to_data = trip_service._trip_plan_to_data
 @router.get("/list", response_model=TripListResponse)
 async def get_trip_list(
     userId: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取用户全部行程规划列表
 
     - **userId**: 用户ID
     """
-    return trip_service.get_trip_list(db, userId)
+    return trip_service.get_trip_list(db, current_user.id)
 
 
 
@@ -72,7 +76,8 @@ async def get_trip_list(
 async def get_recent_trips(
     userId: int,
     limit: int = 5,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取用户最近行程规划
@@ -80,14 +85,15 @@ async def get_recent_trips(
     - **userId**: 用户ID
     - **limit**: 返回数量限制（默认5条）
     """
-    return trip_service.get_recent_trips(db, userId, limit)
+    return trip_service.get_recent_trips(db, current_user.id, limit)
 
 
 @router.get("/home", response_model=TripListResponse)
 async def get_home_trips(
     userId: int,
     limit: int = 3,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     首页展示行程（最近的几个行程）
@@ -95,13 +101,14 @@ async def get_home_trips(
     - **userId**: 用户ID
     - **limit**: 返回数量限制（默认3条）
     """
-    return trip_service.get_home_trips(db, userId, limit)
+    return trip_service.get_home_trips(db, current_user.id, limit)
 
 @router.delete("/{plan_id}")
 async def delete_trip_plan(
     plan_id: int,
     userId: int = Query(..., description="用户ID（用于权限校验）", gt=0),
     db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     删除行程计划
@@ -109,7 +116,7 @@ async def delete_trip_plan(
     - **plan_id**: 行程计划ID
     - **userId**: 用户ID（用于权限校验）
     """
-    return trip_service.delete_trip_by_id(db, plan_id, userId)
+    return trip_service.delete_trip_by_id(db, plan_id, current_user.id)
 
 
 # ==================== Phase 32: 天气动态调整 Plan B 接口 ====================

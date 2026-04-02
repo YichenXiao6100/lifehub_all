@@ -106,6 +106,7 @@ class TripData(BaseModel):
     startDate: str = Field(..., description="开始日期（YYYY-MM-DD）")
     endDate: str = Field(..., description="结束日期（YYYY-MM-DD）")
     items: List[TripItemData] = Field(default_factory=list, description="行程节点列表")
+    agentTrace: Optional[List[dict]] = Field(None, description="Agent执行过程追踪（仅Agent启用时返回）")
 
     class Config:
         json_schema_extra = {
@@ -134,6 +135,7 @@ class GenerateTripResponse(BaseModel):
     code: int = Field(..., description="状态码，200表示成功")
     message: str = Field(..., description="消息")
     data: Optional[TripData] = Field(None, description="行程数据")
+    flowType: str = Field(default="legacy", description="执行流程类型：'agent'或'legacy'")
 
     class Config:
         json_schema_extra = {

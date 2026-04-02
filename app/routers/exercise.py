@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.services import exercise_service
+from app.dependencies import get_current_user
 from app.models.exercise import (
     CreateExerciseRecordRequest,
     CreateExerciseRecordResponse,
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/api/exercise", tags=["运动记录"])
 async def create_exercise_record(
     request: CreateExerciseRecordRequest,
     db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     新增运动记录
@@ -43,6 +45,7 @@ async def create_exercise_record(
     - **ended_at**: 运动结束时间（ISO格式，可选）
     - **notes**: 运动备注（可选）
     """
+    request.user_id = current_user.id  # 将当前用户ID注入请求对象
     return exercise_service.create_exercise_record(db, request)
 
 
@@ -55,6 +58,7 @@ async def get_exercise_records(
     limit: int = Query(50, description="返回数量限制", ge=1, le=200),
     offset: int = Query(0, description="偏移量", ge=0),
     db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user)
 ):
     """
     查询运动记录列表
@@ -68,7 +72,7 @@ async def get_exercise_records(
     """
     return exercise_service.get_exercise_records(
         db,
-        userId,
+        current_user.id,  # 使用当前用户ID进行查询，确保只能查询自己的记录
         exercise_date=exercise_date,
         exercise_type=exercise_type,
         plan_id=plan_id,
@@ -81,6 +85,7 @@ async def get_exercise_records(
 async def get_exercise_record_detail(
     record_id: int,
     userId: int = Query(..., description="用户ID（用于权限校验）", gt=0),
+    current_user: int = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
@@ -89,13 +94,14 @@ async def get_exercise_record_detail(
     - **record_id**: 运动记录ID
     - **userId**: 用户ID（用于权限校验）
     """
-    return exercise_service.get_exercise_record_detail(db, record_id, userId)
+    return exercise_service.get_exercise_record_detail(db, record_id, current_user.id)
 
 
 @router.delete("/record/{record_id}")
 async def delete_exercise_record(
     record_id: int,
     userId: int = Query(..., description="用户ID（用于权限校验）", gt=0),
+    current_user: int = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
@@ -104,7 +110,7 @@ async def delete_exercise_record(
     - **record_id**: 运动记录ID
     - **userId**: 用户ID（用于权限校验）
     """
-    return exercise_service.delete_exercise_record(db, record_id, userId)
+    return exercise_service.delete_exercise_record(db, record_id, current_user.id)
 
 
 @router.get("/health")

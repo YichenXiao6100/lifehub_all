@@ -35,14 +35,15 @@ router = APIRouter(prefix="/api/user", tags=["用户中心"])
 @router.get("/preferences", response_model=UserPreferencesResponse)
 async def get_user_preferences(
     userId: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取用户偏好
 
     - **userId**: 用户ID
     """
-    return user_service.get_user_preferences(db, userId)
+    return user_service.get_user_preferences(db, current_user.id)
 
 
 
@@ -84,7 +85,8 @@ async def refresh_token(
 @router.put("/preferences", response_model=UserPreferencesResponse)
 async def update_user_preferences(
     request: UserPreferencesRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     更新用户偏好
@@ -99,6 +101,7 @@ async def update_user_preferences(
     - **age**: 年龄（可选）
     - **gender**: 性别（male/female/other，可选）
     """
+    request.userId = current_user.id  # 将当前用户ID注入请求对象
     return user_service.update_user_preferences(db, request)
 
 
@@ -128,7 +131,8 @@ async def register_user(
 @router.delete("/data", response_model=DataForgetResponse)
 async def delete_user_data(
     userId: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     一键"遗忘"功能 - 删除用户所有历史数据，保留账号（Phase 55）
@@ -145,7 +149,7 @@ async def delete_user_data(
 
     ⚠️ 历史数据删除后不可恢复，但账号保留可继续使用
     """
-    return user_service.delete_user_data(db, userId)
+    return user_service.delete_user_data(db, current_user.id)
 
 
 # ============================================================
@@ -158,7 +162,8 @@ async def get_ai_call_logs(
     call_type: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取用户AI调用日志列表（Phase 56）
@@ -168,17 +173,18 @@ async def get_ai_call_logs(
     - **limit**: 返回数量限制，默认50，最大200
     - **offset**: 偏移量，默认0
     """
-    return user_service.get_ai_call_logs(db, user_id, call_type, limit, offset)
+    return user_service.get_ai_call_logs(db, current_user.id, call_type, limit, offset)
 
 
 @router.get("/ai-logs/stats", response_model=AiCallLogStatsResponse)
 async def get_ai_call_log_stats(
     user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取用户AI调用统计（Phase 56）
 
     - **user_id**: 用户ID
     """
-    return user_service.get_ai_call_log_stats(db, user_id)
+    return user_service.get_ai_call_log_stats(db, current_user.id)

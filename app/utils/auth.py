@@ -15,7 +15,7 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # JWT配置
 SECRET_KEY = os.getenv("JWT_SECRET_KEY", "lifehub-secret-key-change-in-production-2026")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30  # Access Token有效期30分钟
+ACCESS_TOKEN_EXPIRE_MINUTES = 1  # Access Token有效期300分钟
 REFRESH_TOKEN_EXPIRE_DAYS = 7     # Refresh Token有效期7天
 
 

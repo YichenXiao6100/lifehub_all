@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.services.stats_service import stats_service
+from app.dependencies import get_current_user_optional, get_current_user
 from app.models.stats import (
     DailyCalorieStatsResponse,
     WeeklyCalorieStatsResponse,
@@ -39,7 +40,8 @@ parse_date = stats_service.parse_date
 async def get_daily_calorie_stats(
     userId: int = Query(..., description="用户ID", gt=0),
     date: str = Query(..., description="统计日期（YYYY-MM-DD格式）"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取每日热量统计（Phase 26增强）
@@ -64,14 +66,15 @@ async def get_daily_calorie_stats(
     Returns:
         DailyCalorieStatsResponse: 每日热量统计响应
     """
-    return stats_service.get_daily_calorie_stats(db, userId, date)
+    return stats_service.get_daily_calorie_stats(db, current_user.id, date)
 
 
 @router.get("/calories/weekly", response_model=WeeklyCalorieStatsResponse)
 async def get_weekly_calorie_stats(
     userId: int = Query(..., description="用户ID", gt=0),
     week_start: str = Query(..., description="周起始日期（YYYY-MM-DD格式，应为周一）"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取每周热量统计
@@ -93,7 +96,7 @@ async def get_weekly_calorie_stats(
     Returns:
         WeeklyCalorieStatsResponse: 每周热量统计响应
     """
-    return stats_service.get_weekly_calorie_stats(db, userId, week_start)
+    return stats_service.get_weekly_calorie_stats(db, current_user.id, week_start)
 
 
 @router.get("/health")
@@ -111,7 +114,8 @@ async def stats_health_check():
 async def get_daily_nutrient_stats(
     userId: int = Query(..., description="用户ID", gt=0),
     date: str = Query(..., description="统计日期（YYYY-MM-DD格式）"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取每日营养素统计（Phase 16）
@@ -138,7 +142,7 @@ async def get_daily_nutrient_stats(
     Returns:
         DailyNutrientStatsResponse: 每日营养素统计响应
     """
-    return stats_service.get_daily_nutrient_stats(db, userId, date)
+    return stats_service.get_daily_nutrient_stats(db, current_user.id, date)
 
 
 # ============== Phase 36: 健康目标达成率接口 ==============
@@ -147,7 +151,8 @@ async def get_daily_nutrient_stats(
 async def get_goal_progress(
     userId: int = Query(..., description="用户ID", gt=0),
     days: int = Query(7, description="统计天数（默认7天）", ge=1, le=90),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取健康目标达成率（Phase 36）
@@ -175,7 +180,7 @@ async def get_goal_progress(
     Returns:
         GoalProgressResponse: 健康目标达成率响应
     """
-    return stats_service.get_goal_progress(db, userId, days)
+    return stats_service.get_goal_progress(db, current_user.id, days)
 
 
 # ============== Phase 51: 运动频率分析接口 ==============
@@ -184,7 +189,8 @@ async def get_goal_progress(
 async def get_exercise_frequency(
     user_id: int = Query(..., alias="user_id", description="用户ID", gt=0),
     period: str = Query("week", description="统计周期：week=最近一周，month=最近一个月"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
 ):
     """
     获取运动频率分析（Phase 51）
@@ -212,4 +218,4 @@ async def get_exercise_frequency(
     Returns:
         ExerciseFrequencyResponse: 运动频率分析响应
     """
-    return stats_service.get_exercise_frequency(db, user_id, period)
+    return stats_service.get_exercise_frequency(db, current_user.id, period)

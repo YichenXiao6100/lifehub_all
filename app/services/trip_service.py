@@ -49,6 +49,7 @@ from app.services.trip_ai_service import get_trip_ai_service
 from app.services.mets_service import METsService
 from app.services.weather_service import get_weather_service
 from app.services.offline_package_service import OfflinePackageService
+from app.services.agent_orchestrator.trip_agent_orchestrator import TripAgentOrchestrator
 
 logger = logging.getLogger(__name__)
 ROUTE_DEBUG_LOG_PATH = Path(__file__).resolve().parents[2] / "route_debug.log"
@@ -77,164 +78,194 @@ weather_service = get_weather_service()
 offline_package_service = OfflinePackageService()
 
 AMAP_WALKING_API = "https://restapi.amap.com/v3/direction/walking"
+TRIP_AGENT_ENABLED_ENV = "TRIP_AGENT_ENABLED"
+
+
+def _env_flag_enabled(env_name: str) -> bool:
+    value = os.getenv(env_name, "0")
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
+def _tool_get_user_context(db: Session, request: GenerateTripRequest) -> Dict[str, Any]:
+    print(f"[Agent工具] 正在执行【读取用户上下文】(userId={request.userId})")
+    user = user_crud.get_user_by_id(db, request.userId)
+    if not user:
+        raise HTTPException(status_code=404, detail=f"用户不存在，userId: {request.userId}")
+
+    if not request.preferences:
+        preferences = {
+            "healthGoal": user.health_goal,
+            "allergens": user.allergens,
+        }
+    else:
+        preferences = {
+            "healthGoal": request.preferences.healthGoal,
+            "allergens": request.preferences.allergens or [],
+        }
+
+    user_weight = user.weight if user.weight else mets_service.DEFAULT_WEIGHT_KG
+
+    user_location = None
+    if request.latitude is not None and request.longitude is not None:
+        user_location = {"latitude": request.latitude, "longitude": request.longitude}
+
+    result = {
+        "preferences": preferences,
+        "user_weight": user_weight,
+        "user_location": user_location,
+    }
+    print(f"[Agent工具] 【读取用户上下文】完成 健康目标={preferences.get('healthGoal')} 体重={user_weight}kg")
+    return result
+
+
+def _tool_get_today_intake(db: Session, user_id: int) -> float:
+    print(f"[Agent工具] 正在执行【读取今日摄入热量】(userId={user_id})")
+    today = date.today()
+    today_records = diet_record_crud.get_diet_records_by_user_and_date(db, user_id, today)
+    total = float(sum(record.calories for record in today_records))
+    print(f"[Agent工具] 【读取今日摄入热量】完成 总摄入={total:.0f}kcal 记录数={len(today_records)}")
+    return total
+
+
+def _tool_generate_trip_data(
+    query: str,
+    preferences: Dict[str, Any],
+    calories_intake: float,
+    user_location: Optional[Dict[str, float]],
+) -> Dict[str, Any]:
+    print(f"[Agent工具] 正在执行【AI生成行程数据】 query='{query}' 已摄入={calories_intake:.0f}kcal")
+    result = ai_service.generate_trip(
+        query=query,
+        preferences=preferences,
+        calories_intake=calories_intake,
+        user_location=user_location,
+    )
+    items_count = len(result.get("items", []))
+    print(f"[Agent工具] 【AI生成行程数据】完成 生成行程项{items_count}个 标题='{result.get('title')}'")
+    return result
+
+
+def _tool_persist_trip(
+    db: Session,
+    request: GenerateTripRequest,
+    trip_data: Dict[str, Any],
+    user_weight: float,
+    user_location: Optional[Dict[str, float]],
+) -> GenerateTripResponse:
+    print(f"[Agent工具] 正在执行【落库保存行程】 title='{trip_data.get('title')}' items={len(trip_data.get('items', []))}")
+    start_date = datetime.strptime(trip_data["startDate"], "%Y-%m-%d").date()
+    end_date = datetime.strptime(trip_data["endDate"], "%Y-%m-%d").date()
+
+    trip_plan = TripPlan(
+        user_id=request.userId,
+        title=trip_data.get("title", "行程计划"),
+        destination=trip_data.get("destination"),
+        latitude=user_location.get("latitude") if user_location else None,
+        longitude=user_location.get("longitude") if user_location else None,
+        start_date=start_date,
+        end_date=end_date,
+        travelers=trip_data.get("travelers", ["本人"]),
+        status="planning",
+    )
+
+    trip_plan = trip_plan_crud.create_trip_plan(db, trip_plan)
+
+    items = trip_data.get("items", [])
+    for index, item_data in enumerate(items):
+        start_time_obj = None
+        if item_data.get("startTime"):
+            try:
+                time_parts = item_data["startTime"].split(":")
+                start_time_obj = time(int(time_parts[0]), int(time_parts[1]))
+            except Exception:
+                pass
+
+        exercise_type = item_data.get("placeType") or "walking"
+        duration_minutes = item_data.get("duration") or 0
+
+        calories_burned = mets_service.calculate_calories(
+            exercise_type=exercise_type,
+            weight_kg=user_weight,
+            duration_minutes=duration_minutes,
+        )
+
+        mets_value = mets_service.get_mets_value(exercise_type)
+        original_notes = item_data.get("notes") or ""
+        mets_note = f"[METs={mets_value}, 体重={user_weight}kg, 时长={duration_minutes}分钟]"
+        enhanced_notes = f"{original_notes} {mets_note}" if original_notes else mets_note
+
+        place_data = item_data.get("place")
+        item_lat = None
+        item_lng = None
+        item_address = None
+        item_poi_id = None
+        if isinstance(place_data, dict):
+            item_lat = place_data.get("latitude")
+            item_lng = place_data.get("longitude")
+            item_address = place_data.get("address")
+            item_poi_id = place_data.get("poi_id")
+
+        trip_item = TripItem(
+            trip_id=trip_plan.id,
+            day_index=item_data.get("dayIndex", 1),
+            start_time=start_time_obj,
+            place_name=item_data.get("placeName", ""),
+            place_type=item_data.get("placeType"),
+            duration=item_data.get("duration"),
+            cost=calories_burned,
+            latitude=item_lat,
+            longitude=item_lng,
+            place_address=item_address,
+            poi_id=item_poi_id,
+            notes=enhanced_notes,
+            sort_order=index,
+        )
+        trip_item_crud.create_trip_item(db, trip_item)
+
+    trip_plan = trip_plan_crud.save_trip_plan(db, trip_plan)
+    trip_items = trip_item_crud.get_trip_items_by_trip_id_simple(db, trip_plan.id)
+    trip_response = _trip_plan_to_data(trip_plan, trip_items, user_weight)
+    print(f"[Agent工具] 【落库保存行程】完成 tripId={trip_plan.id} items={len(trip_items)}")
+    return GenerateTripResponse(code=200, message="运动计划生成成功", data=trip_response)
+
+
+def _generate_trip_legacy(db: Session, request: GenerateTripRequest) -> GenerateTripResponse:
+    print("[Legacy流程] 使用legacy方式生成行程")
+    context = _tool_get_user_context(db, request)
+    total_calories_intake = _tool_get_today_intake(db, request.userId)
+    trip_data = _tool_generate_trip_data(
+        query=request.query,
+        preferences=context["preferences"],
+        calories_intake=total_calories_intake,
+        user_location=context["user_location"],
+    )
+    response = _tool_persist_trip(
+        db=db,
+        request=request,
+        trip_data=trip_data,
+        user_weight=context["user_weight"],
+        user_location=context["user_location"],
+    )
+    response.flowType = "legacy"
+    print("[Legacy流程] legacy流程完成")
+    return response
 
 
 def generate_trip(db: Session, request: GenerateTripRequest) -> GenerateTripResponse:
     try:
-        preferences_dict = None
-        user = user_crud.get_user_by_id(db, request.userId)
-        if not request.preferences:
-            preferences_dict={
-                "healthGoal":user.health_goal,
-                "allergens":user.allergens
-            }
-        else:
-            preferences_dict = {
-                "healthGoal": request.preferences.healthGoal,
-                "allergens": request.preferences.allergens or [],
-            }
+        if not _env_flag_enabled(TRIP_AGENT_ENABLED_ENV):
+            return _generate_trip_legacy(db, request)
 
-        print(preferences_dict)
-        user_weight = (
-            user.weight if user and user.weight else mets_service.DEFAULT_WEIGHT_KG
+        orchestrator = TripAgentOrchestrator(route_debug=_route_debug)
+        return orchestrator.run(
+            db=db,
+            request=request,
+            tool_get_user_context=_tool_get_user_context,
+            tool_get_today_intake=_tool_get_today_intake,
+            tool_generate_trip_data=_tool_generate_trip_data,
+            tool_persist_trip=_tool_persist_trip,
+            legacy_fallback=lambda: _generate_trip_legacy(db, request),
         )
-        today = date.today()
-        today_records = diet_record_crud.get_diet_records_by_user_and_date(
-            db, request.userId, today
-        )
-        total_calories_intake = sum(record.calories for record in today_records)
-
-        user_location = None
-        if request.latitude is not None and request.longitude is not None:
-            user_location = {"latitude": request.latitude, "longitude": request.longitude}
-
-        trip_data = ai_service.generate_trip(
-            query=request.query,
-            preferences=preferences_dict,
-            calories_intake=total_calories_intake,
-            user_location=user_location,
-        )
-
-        start_date = datetime.strptime(trip_data["startDate"], "%Y-%m-%d").date()
-        end_date = datetime.strptime(trip_data["endDate"], "%Y-%m-%d").date()
-
-        trip_plan = TripPlan(
-            user_id=request.userId,
-            title=trip_data.get("title", "行程计划"),
-            destination=trip_data.get("destination"),
-            latitude=user_location.get("latitude") if user_location else None,
-            longitude=user_location.get("longitude") if user_location else None,
-            start_date=start_date,
-            end_date=end_date,
-            travelers=trip_data.get("travelers", ["本人"]),
-            status="planning",
-        )
-
-        trip_plan = trip_plan_crud.create_trip_plan(db, trip_plan)
-
-        items = trip_data.get("items", [])
-        for index, item_data in enumerate(items):
-            start_time_obj = None
-            if item_data.get("startTime"):
-                try:
-                    time_parts = item_data["startTime"].split(":")
-                    start_time_obj = time(int(time_parts[0]), int(time_parts[1]))
-                except Exception:
-                    pass
-
-            exercise_type = item_data.get("placeType") or "walking"
-            duration_minutes = item_data.get("duration") or 0
-
-            calories_burned = mets_service.calculate_calories(
-                exercise_type=exercise_type,
-                weight_kg=user_weight,
-                duration_minutes=duration_minutes,
-            )
-
-            mets_value = mets_service.get_mets_value(exercise_type)
-            original_notes = item_data.get("notes") or ""
-            mets_note = (
-                f"[METs={mets_value}, 体重={user_weight}kg, 时长={duration_minutes}分钟]"
-            )
-            enhanced_notes = f"{original_notes} {mets_note}" if original_notes else mets_note
-
-            place_data = item_data.get("place")
-            item_lat = None
-            item_lng = None
-            item_address = None
-            item_poi_id = None
-            if isinstance(place_data, dict):
-                item_lat = place_data.get("latitude")
-                item_lng = place_data.get("longitude")
-                item_address = place_data.get("address")
-                item_poi_id = place_data.get("poi_id")
-
-            trip_item = TripItem(
-                trip_id=trip_plan.id,
-                day_index=item_data.get("dayIndex", 1),
-                start_time=start_time_obj,
-                place_name=item_data.get("placeName", ""),
-                place_type=item_data.get("placeType"),
-                duration=item_data.get("duration"),
-                cost=calories_burned,
-                latitude=item_lat,
-                longitude=item_lng,
-                place_address=item_address,
-                poi_id=item_poi_id,
-                notes=enhanced_notes,
-                sort_order=index,
-            )
-            trip_item_crud.create_trip_item(db, trip_item)
-        trip_plan = trip_plan_crud.save_trip_plan(db, trip_plan)
-
-        trip_items = trip_item_crud.get_trip_items_by_trip_id_simple(db, trip_plan.id)
-
-        items_data = []
-        for item in trip_items:
-            start_time_str = item.start_time.strftime("%H:%M") if item.start_time else None
-
-            exercise_type = item.place_type or "walking"
-            mets_value = mets_service.get_mets_value(exercise_type)
-            duration_hours = (item.duration or 0) / 60.0
-            calculation_basis = (
-                f"METs={mets_value} × {user_weight}kg × {duration_hours:.2f}h"
-            )
-
-            place_info = None
-            if item.latitude is not None and item.longitude is not None:
-                place_info = PlaceInfo(
-                    poiId=item.poi_id,
-                    name=item.place_name,
-                    address=item.place_address,
-                    latitude=item.latitude,
-                    longitude=item.longitude,
-                )
-
-            items_data.append(
-                TripItemData(
-                    dayIndex=item.day_index,
-                    startTime=start_time_str,
-                    placeName=item.place_name,
-                    placeType=item.place_type,
-                    duration=item.duration,
-                    cost=item.cost,
-                    notes=item.notes,
-                    metsValue=mets_value,
-                    calculationBasis=calculation_basis,
-                    place=place_info,
-                )
-            )
-
-        trip_response = TripData(
-            tripId=trip_plan.id,
-            title=trip_plan.title,
-            destination=trip_plan.destination,
-            startDate=trip_plan.start_date.strftime("%Y-%m-%d"),
-            endDate=trip_plan.end_date.strftime("%Y-%m-%d"),
-            items=items_data,
-        )
-
-        return GenerateTripResponse(code=200, message="运动计划生成成功", data=trip_response)
 
     except ValueError as e:
         db.rollback()
