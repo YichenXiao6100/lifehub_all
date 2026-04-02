@@ -499,6 +499,7 @@ class TripAIService():
    - notes: 运动建议
 6. title个性化，反映运动内容。
 7. 不同节点的placeName应各不相同。
+8. 运动类型有walking/running/cycling/jogging/park/gym/indoor/outdoor/swiming/hiking等，如果用户明确指定运动地点和类型则听用户的，否则运动类型尽量从这里面选择。
 
 仅返回JSON，不要其他解释。
 
