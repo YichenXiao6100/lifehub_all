@@ -2,19 +2,24 @@ package com.example.lifehub.navigation
 
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.lifehub.data.UserSession
 import com.example.lifehub.ui.components.GlassCard
 import com.example.lifehub.ui.screen.*
 
@@ -40,10 +45,41 @@ fun MainNavigation() {
                     BottomNavItem.Profile
             )
 
+    LaunchedEffect(navController) {
+        UserSession.authExpiredEvents.collect {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute == Screen.Login.route) return@collect
+
+            navController.navigate(Screen.Login.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    inclusive = true
+                }
+                launchSingleTop = true
+            }
+        }
+    }
+
     Scaffold(
             bottomBar = {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
+            val density = LocalDensity.current
+            val imeBottom = WindowInsets.ime.getBottom(density)
+            val previousImeBottom = remember { mutableIntStateOf(imeBottom) }
+            val imeClosingLatch = remember { mutableStateOf(false) }
+
+            val imeDecreasing = imeBottom > 0 && imeBottom < previousImeBottom.intValue
+            val imeStronglyIncreasing = imeBottom > previousImeBottom.intValue + 8
+            val imeClosing = imeDecreasing || (imeBottom > 0 && imeClosingLatch.value && !imeStronglyIncreasing)
+
+            SideEffect {
+                when {
+                    imeBottom == 0 -> imeClosingLatch.value = false
+                    imeDecreasing -> imeClosingLatch.value = true
+                    imeStronglyIncreasing -> imeClosingLatch.value = false
+                }
+                previousImeBottom.intValue = imeBottom
+            }
 
                 // 只在主要页面显示底部导航栏
                 val shouldShowBottomBar =
@@ -57,7 +93,10 @@ fun MainNavigation() {
                                     Screen.Profile.route
                                 )
 
-                if (shouldShowBottomBar) {
+                // 键盘开始回退时立即恢复底栏，避免等到IME完全收起才出现
+                val shouldHideForIme = imeBottom > 0 && !imeClosing
+
+                if (shouldShowBottomBar && !shouldHideForIme) {
                     GlassCard(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         shape = RoundedCornerShape(28.dp),

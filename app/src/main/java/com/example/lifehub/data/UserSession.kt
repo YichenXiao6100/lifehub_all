@@ -5,7 +5,11 @@ import android.content.SharedPreferences
 import android.util.Log
 import com.example.lifehub.data.local.PreferenceDataStore
 import com.example.lifehub.security.KeystoreManager
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -31,6 +35,9 @@ object UserSession {
     private lateinit var preferenceDataStore: PreferenceDataStore
     private var legacyPrefs: SharedPreferences? = null
     private var isInitialized = false
+    private val handlingAuthExpired = AtomicBoolean(false)
+    private val _authExpiredEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val authExpiredEvents: SharedFlow<Unit> = _authExpiredEvents.asSharedFlow()
 
     /**
      * 初始化UserSession
@@ -121,6 +128,20 @@ object UserSession {
     fun logout() {
         runBlocking {
             preferenceDataStore.logout()
+        }
+    }
+
+    /** Token过期时统一登出并广播事件（防止并发重复触发） */
+    fun logoutByTokenExpired() {
+        if (!handlingAuthExpired.compareAndSet(false, true)) return
+        try {
+            Log.w(TAG, "检测到401未授权，执行强制登出")
+            logout()
+            _authExpiredEvents.tryEmit(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "强制登出失败", e)
+        } finally {
+            handlingAuthExpired.set(false)
         }
     }
 

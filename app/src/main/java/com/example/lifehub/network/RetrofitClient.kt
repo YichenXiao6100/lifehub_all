@@ -1,6 +1,7 @@
 package com.example.lifehub.network
 
 import android.util.Log
+import com.example.lifehub.BuildConfig
 import com.example.lifehub.data.UserSession
 import java.util.concurrent.TimeUnit
 import okhttp3.Interceptor
@@ -13,12 +14,42 @@ import retrofit2.converter.gson.GsonConverterFactory
 object RetrofitClient {
 
     private const val TAG = "RetrofitClient"
+    private const val FALLBACK_BASE_URL = "http://10.0.2.2:8000/"
 
-    // 后端API基础URL
-    // 10.0.2.2 是Android模拟器访问本地主机的特殊IP地址
-    // 如果使用真机测试，需要改为电脑的局域网IP地址，如：http://192.168.1.100:8000
-    private const val BASE_URL = "http://192.168.137.2:8000"
-//    private const val BASE_URL = "http://192.168.137.2:8000"
+    private val publicPaths = setOf(
+        "/api/user/register",
+        "/api/user/data",
+        "/api/user/login",
+        "/api/user/refresh",
+        "/health",
+        "/docs",
+        "/redoc",
+        "/openapi.json",
+        "/"
+    )
+
+    // 统一从 BuildConfig 读取后端地址，自动补齐末尾斜杠。
+    // 示例：
+    // - 模拟器：http://10.0.2.2:8000/
+    // - 真机：  http://192.168.x.x:8000/
+    private val normalizedBaseUrl: String by lazy {
+        val configured = BuildConfig.BASE_URL.trim().ifBlank { FALLBACK_BASE_URL }
+        val normalized = configured.trimEnd('/') + "/"
+        Log.i(TAG, "Using BASE_URL: $normalized")
+        normalized
+    }
+
+    /** 返回餐前餐后图片接口基础地址（不带末尾/） */
+    fun getFoodImageBaseUrl(): String = normalizedBaseUrl.removeSuffix("/") + "/api/food/images"
+
+    /** 拼接餐前餐后图片完整地址，若已是完整URL则原样返回 */
+    fun buildFoodImageUrl(imagePath: String?): String? {
+        if (imagePath.isNullOrBlank()) return null
+        if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) return imagePath
+
+        val normalizedPath = if (imagePath.startsWith("/")) imagePath else "/$imagePath"
+        return getFoodImageBaseUrl() + normalizedPath
+    }
 
     /**
      * Auth Token拦截器 - Phase 53
@@ -28,19 +59,6 @@ object RetrofitClient {
     private val authInterceptor = Interceptor { chain ->
         val originalRequest = chain.request()
         val path = originalRequest.url.encodedPath
-
-        // 不需要认证的接口路径
-        val publicPaths = listOf(
-            "/api/user/register",
-            "/api/user/data",
-            "/api/user/login",
-            "/api/user/refresh",
-            "/health",
-            "/docs",
-            "/redoc",
-            "/openapi.json",
-            "/"
-        )
 
         // 检查是否为公开接口
         val isPublicPath = publicPaths.any { path.equals(it, ignoreCase = true) }
@@ -71,6 +89,20 @@ object RetrofitClient {
         }
     }
 
+    /** 401拦截器：受保护接口返回未授权时，强制清理会话并回到登录页 */
+    private val authExpiredInterceptor = Interceptor { chain ->
+        val request = chain.request()
+        val path = request.url.encodedPath
+        val isPublicPath = publicPaths.any { path.equals(it, ignoreCase = true) }
+
+        val response = chain.proceed(request)
+        if (!isPublicPath && response.code == 401) {
+            Log.w(TAG, "401 Unauthorized on $path, force logout")
+            UserSession.logoutByTokenExpired()
+        }
+        response
+    }
+
     /** 配置OkHttp客户端 */
     private val okHttpClient: OkHttpClient by lazy  {
         val loggingInterceptor =
@@ -82,6 +114,7 @@ object RetrofitClient {
 
         OkHttpClient.Builder()
                 .addInterceptor(authInterceptor)
+            .addInterceptor(authExpiredInterceptor)
                 .addInterceptor(loggingInterceptor)
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(90, TimeUnit.SECONDS) // 增加读取超时到90秒，因为需要分析多个菜品
@@ -92,7 +125,7 @@ object RetrofitClient {
     /** Retrofit实例 */
     private val retrofit: Retrofit by lazy {
         Retrofit.Builder()
-                .baseUrl(BASE_URL)
+                .baseUrl(normalizedBaseUrl)
                 .client(okHttpClient)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()

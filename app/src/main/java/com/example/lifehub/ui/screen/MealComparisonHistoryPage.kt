@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
-import com.example.lifehub.BuildConfig
 import com.example.lifehub.data.MealComparisonHistoryItem
 import com.example.lifehub.navigation.Screen
+import com.example.lifehub.network.RetrofitClient
 import com.example.lifehub.viewmodel.FoodViewModel
 import com.example.lifehub.viewmodel.MealComparisonHistoryState
 
@@ -196,8 +196,7 @@ private fun ComparisonHistoryCard(
                     .clip(RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                val baseUrl = "http://192.168.137.2:8000/api/food/images"
-                val fullBeforeImageUrl = if (item.beforeImageUrl.isNullOrBlank()) null else "$baseUrl${item.beforeImageUrl}"
+                val fullBeforeImageUrl = RetrofitClient.buildFoodImageUrl(item.beforeImageUrl)
                 if (!item.beforeImageUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = fullBeforeImageUrl,
@@ -241,8 +240,7 @@ private fun ComparisonHistoryCard(
                     .clip(RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                val baseUrl = "http://192.168.137.2:8000/api/food/images"
-                val fullAfterImageUrl = if (item.afterImageUrl.isNullOrBlank()) null else "$baseUrl${item.afterImageUrl}"
+                val fullAfterImageUrl = RetrofitClient.buildFoodImageUrl(item.afterImageUrl)
                 if (!item.afterImageUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = fullAfterImageUrl,

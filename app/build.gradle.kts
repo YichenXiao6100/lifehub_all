@@ -1,8 +1,30 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+val amapApiKey =
+    (project.findProperty("AMAP_API_KEY") as String?)
+        ?: localProperties.getProperty("AMAP_API_KEY")
+        ?: "YOUR_AMAP_API_KEY_HERE"
+
+val configuredBaseUrl =
+    (project.findProperty("BASE_URL") as String?)
+        ?: localProperties.getProperty("BASE_URL")
+        ?: "http://10.0.2.2:8000/"
+
+val normalizedBaseUrl = configuredBaseUrl.trim().ifBlank { "http://10.0.2.2:8000/" }
+    .let { if (it.endsWith("/")) it else "$it/" }
 
 android {
     namespace = "com.example.lifehub"
@@ -17,13 +39,11 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // 高德地图Key支持从 local.properties 注入：AMAP_API_KEY=你的Key
-        manifestPlaceholders["AMAP_API_KEY"] =
-            (project.findProperty("AMAP_API_KEY") as String?) ?: "YOUR_AMAP_API_KEY_HERE"
+        // 高德地图Key支持从 local.properties 或 gradle.properties 注入：AMAP_API_KEY=你的Key
+        manifestPlaceholders["AMAP_API_KEY"] = amapApiKey
 
-        // 从 local.properties 文件中读取 BASE_URL
-        val baseUrl = project.findProperty("BASE_URL") as String? ?: "http://default-url.com"
-        buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
+        // 从 local.properties 或 gradle.properties 读取 BASE_URL，未配置时默认走模拟器访问宿主机
+        buildConfigField("String", "BASE_URL", "\"$normalizedBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

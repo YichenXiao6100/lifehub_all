@@ -3,6 +3,8 @@ package com.example.lifehub.ui.screen
 import android.Manifest
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +70,16 @@ fun CameraPage(navController: NavController) {
         var showPreview by remember { mutableStateOf(false) }
         // 识别状态
         val recognitionState by foodViewModel.recognitionState.collectAsState()
+
+        // 相册选择器：选图后复用现有预览与识别流程
+        val galleryLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.GetContent()
+        ) { uri: Uri? ->
+                if (uri != null) {
+                        capturedImageUri = uri
+                        showPreview = true
+                }
+        }
 
         // 相机控制器
         val cameraController = remember { CameraController(context) }
@@ -136,14 +149,45 @@ fun CameraPage(navController: NavController) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                         ) {
-                                IconButton(onClick = { navController.navigateUp() }) {
+                                IconButton(
+                                        onClick = { navController.navigateUp() },
+                                        modifier = Modifier
+                                                .size(40.dp)
+                                                .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                                ) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
                                 }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("AI拍照识别菜单", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
 
+                                Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                        Text("AI拍照识别菜单", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                                "端侧优先 · 云端兜底",
+                                                color = Color.White.copy(alpha = 0.72f),
+                                                fontSize = 12.sp
+                                        )
                                 }
 
+                                Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = CameraCyan.copy(alpha = 0.2f)
+                                ) {
+                                        Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                                Icon(
+                                                        Icons.Default.AutoAwesome,
+                                                        contentDescription = null,
+                                                        tint = CameraCyan,
+                                                        modifier = Modifier.size(14.dp)
+                                                )
+                                                Text("AI", color = CameraCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                }
                         }
 
                 // 相机预览区域
@@ -179,6 +223,21 @@ fun CameraPage(navController: NavController) {
                         }
 
                         // 提示文字
+                        Box(
+                                modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(86.dp)
+                                        .background(
+                                                Brush.verticalGradient(
+                                                        colors = listOf(
+                                                                Color.Transparent,
+                                                                Color.Black.copy(alpha = 0.55f)
+                                                        )
+                                                )
+                                        )
+                        )
+
                         Text(
                                 text = "俯拍且距离20CM左右，识别更准哦",
                                 color = Color.White,
@@ -193,8 +252,21 @@ fun CameraPage(navController: NavController) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                 ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                        galleryLauncher.launch("image/*")
+                                }
+                        ) {
+                                Box(
+                                        modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                ) {
+                                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                }
                                 Text("相册", color = Color.White, fontSize = 12.sp)
                         }
 
@@ -215,8 +287,16 @@ fun CameraPage(navController: NavController) {
                         }
 
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.Bolt, contentDescription = null, tint = Color.Transparent, modifier = Modifier.size(24.dp))
-                                Text("", color = Color.Transparent, fontSize = 12.sp)
+                                Box(
+                                        modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                ) {
+                                        Icon(Icons.Default.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                }
+                                Text("识别模式", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                         }
                 }
 
@@ -284,12 +364,15 @@ fun CameraPage(navController: NavController) {
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
+                                val resultContentModifier =
+                                        Modifier.fillMaxWidth().heightIn(min = 120.dp)
+
                                 // 根据识别状态显示不同内容
                                 // 如果没有用户，不显示任何识别结果
                                 when (val state = recognitionState) {
                                         is MenuRecognitionState.Loading -> {
                                                 Box(
-                                                        modifier = Modifier.fillMaxSize(),
+                                                        modifier = resultContentModifier,
                                                         contentAlignment = Alignment.Center
                                                 ) {
                                                         Column(
@@ -334,6 +417,7 @@ fun CameraPage(navController: NavController) {
                                                 // 只有在有用户时才显示识别结果
                                                 if (userId != null && state.dishes.isNotEmpty()) {
                                                         LazyColumn(
+                                                                modifier = resultContentModifier,
                                                                 verticalArrangement =
                                                                         Arrangement.spacedBy(10.dp)
                                                         ) {
@@ -355,55 +439,41 @@ fun CameraPage(navController: NavController) {
                                                 } else if (userId == null) {
                                                         // 没有用户时显示提示
                                                         Box(
-                                                                modifier = Modifier.fillMaxSize(),
+                                                                modifier = resultContentModifier,
                                                                 contentAlignment = Alignment.Center
                                                         ) {
-                                                                Column(
-                                                                        horizontalAlignment =
-                                                                                Alignment
-                                                                                        .CenterHorizontally
-                                                                ) {
-                                                                        Text(
-                                                                                text =
-                                                                                        "请先登录以保存识别结果",
-                                                                                color =
-                                                                                        Color(
-                                                                                                0xFF9CA3AF
-                                                                                        ),
-                                                                                fontSize = 14.sp
-                                                                        )
-                                                                        Spacer(
-                                                                                modifier =
-                                                                                        Modifier.height(
-                                                                                                8.dp
-                                                                                        )
-                                                                        )
-                                                                        Text(
-                                                                                text = "点击拍照按钮开始识别",
-                                                                                color =
-                                                                                        Color(
-                                                                                                0xFF9CA3AF
-                                                                                        ),
-                                                                                fontSize = 12.sp
-                                                                        )
-                                                                }
+                                                                RecognitionEmptyState(
+                                                                        icon = Icons.Default.PersonOutline,
+                                                                        title = "登录后可保存识别结果",
+                                                                        subtitle = "未登录状态下仅本地展示，建议先登录再识别",
+                                                                        accentColor = CoralOrange,
+                                                                        actionText = "去登录",
+                                                                        onAction = {
+                                                                                navController.navigate(Screen.Login.route)
+                                                                        }
+                                                                )
                                                         }
                                                 } else {
                                                         Box(
-                                                                modifier = Modifier.fillMaxSize(),
+                                                                modifier = resultContentModifier,
                                                                 contentAlignment = Alignment.Center
                                                         ) {
-                                                                Text(
-                                                                        text = "未识别到菜品，请重试",
-                                                                        color = Color(0xFFC4CAD4),
-                                                                        fontSize = 14.sp
+                                                                RecognitionEmptyState(
+                                                                        icon = Icons.Default.SearchOff,
+                                                                        title = "无识别结果",
+                                                                        subtitle = "本次未识别到菜品，请调整角度或光线后重试",
+                                                                        accentColor = CameraCyan,
+                                                                        actionText = "重新识别",
+                                                                        onAction = {
+                                                                                foodViewModel.resetRecognitionState()
+                                                                        }
                                                                 )
                                                         }
                                                 }
                                         }
                                         is MenuRecognitionState.Error -> {
                                                 Box(
-                                                        modifier = Modifier.fillMaxSize(),
+                                                        modifier = resultContentModifier,
                                                         contentAlignment = Alignment.Center
                                                 ) {
                                                         Column(
@@ -460,38 +530,26 @@ fun CameraPage(navController: NavController) {
                                         else -> {
                                                 // 没有用户时显示提示，有用户时显示默认提示
                                                 Box(
-                                                        modifier = Modifier.fillMaxSize(),
+                                                        modifier = resultContentModifier,
                                                         contentAlignment = Alignment.Center
                                                 ) {
                                                         if (userId == null) {
-                                                                Column(
-                                                                        horizontalAlignment =
-                                                                                Alignment
-                                                                                        .CenterHorizontally
-                                                                ) {
-                                                                        Text(
-                                                                                text =
-                                                                                        "请先登录以保存识别结果",
-                                                                                color = Color(0xFFC4CAD4),
-                                                                                fontSize = 14.sp
-                                                                        )
-                                                                        Spacer(
-                                                                                modifier =
-                                                                                        Modifier.height(
-                                                                                                8.dp
-                                                                                        )
-                                                                        )
-                                                                        Text(
-                                                                                text = "点击拍照按钮开始识别",
-                                                                                color = Color(0xFFC4CAD4),
-                                                                                fontSize = 12.sp
-                                                                        )
-                                                                }
+                                                                RecognitionEmptyState(
+                                                                        icon = Icons.Default.PersonOutline,
+                                                                        title = "登录后可保存识别结果",
+                                                                        subtitle = "点击上方拍照按钮开始识别，记录将自动同步",
+                                                                        accentColor = CoralOrange,
+                                                                        actionText = "去登录",
+                                                                        onAction = {
+                                                                                navController.navigate(Screen.Login.route)
+                                                                        }
+                                                                )
                                                         } else {
-                                                                Text(
-                                                                        text = "点击拍照按钮开始识别",
-                                                                        color = Color(0xFFC4CAD4),
-                                                                        fontSize = 14.sp
+                                                                RecognitionEmptyState(
+                                                                        icon = Icons.Default.ImageSearch,
+                                                                        title = "无识别结果",
+                                                                        subtitle = "点击下方拍照按钮开始识别菜单",
+                                                                        accentColor = CameraCyan
                                                                 )
                                                         }
                                                 }
@@ -511,6 +569,48 @@ fun CameraPage(navController: NavController) {
 
         // 清理资源
         DisposableEffect(Unit) { onDispose { cameraController.release() } }
+}
+
+@Composable
+private fun RecognitionEmptyState(
+        icon: ImageVector,
+        title: String,
+        subtitle: String,
+        accentColor: Color,
+        actionText: String? = null,
+        onAction: (() -> Unit)? = null
+) {
+        Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = accentColor.copy(alpha = 0.1f),
+                border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        accentColor.copy(alpha = 0.28f)
+                )
+        ) {
+                Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                        Box(
+                                modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                        ) {
+                                Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                        }
+                        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF374151))
+                        Text(subtitle, fontSize = 12.sp, color = Color(0xFF6B7280))
+                        if (!actionText.isNullOrBlank() && onAction != null) {
+                                TextButton(onClick = onAction) {
+                                        Text(actionText, color = accentColor, fontWeight = FontWeight.SemiBold)
+                                }
+                        }
+                }
+        }
 }
 
 @Composable

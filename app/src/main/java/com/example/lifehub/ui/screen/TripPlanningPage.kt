@@ -3,22 +3,13 @@ package com.example.lifehub.ui.screen
 import android.Manifest
 import android.content.Context
 import android.location.Location
-import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,29 +19,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -70,353 +47,223 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+private val PlanBgTop = Color(0xFFF1FAF4)
+private val PlanBgBottom = Color(0xFFF8FCF9)
+private val PlanPrimary = Color(0xFF225239)
+private val PlanSub = Color(0xFF628170)
+private val PlanAccent = Color(0xFF4CAF6F)
+private val PlanAccentSoft = Color(0xFFE7F6EC)
+private val PlanHeaderGlow = Color(0xFF7BD389)
+private val PlanInputBg = Color(0xFFF5FBF6)
+private val PlanWarnBg = Color(0xFFFFF4E5)
+private val PlanWarnText = Color(0xFFB06700)
+
 private data class AgentMessage(
-        val role: String,
-        val content: String,
+    val role: String,
+    val content: String,
     val tripId: Int? = null,
     val flowType: String? = null,
     val trace: List<AgentTraceStep> = emptyList()
 )
 
-private val PlanBgTop = Color(0xFFF2F5F8)
-private val PlanBgBottom = Color(0xFFFFFFFF)
-private val PlanPrimary = Color(0xFF263140)
-private val PlanSub = Color(0xFF8896A5)
-private val PlanAccent = Color(0xFF4D6FA4)
-private val PlanAccentSoft = Color(0xFFE8EEF6)
-private val PlanWarnBg = Color(0xFFFFF4E5)
-private val PlanWarnText = Color(0xFFB06700)
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
 fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel = viewModel()) {
     val context = LocalContext.current
-
-    val locationPermissions =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        listOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-        } else {
-        listOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-        }
-    val locationPermissionsState =
-        rememberMultiplePermissionsState(permissions = locationPermissions)
+    val density = LocalDensity.current
+    val locationPermissionsState = rememberMultiplePermissionsState(
+        permissions = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    )
 
     var userLocation by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-
-    val isLoggedIn =
-            try {
-                UserSession.isLoggedIn()
-            } catch (e: Exception) {
-                false
-            }
-    val userId =
-            try {
-                UserSession.getUserId()
-            } catch (e: Exception) {
-                null
-            }
+    val isLoggedIn = try { UserSession.isLoggedIn() } catch (e: Exception) { false }
+    val userId = try { UserSession.getUserId() } catch (e: Exception) { null }
 
     val generateTripState by tripViewModel.generateTripState.collectAsState()
     var inputText by remember { mutableStateOf("") }
-    val messages = remember {
-        mutableStateListOf(
-                AgentMessage("assistant", "你好，我是银龄智护运动助手。告诉我你的目标，我会生成可执行的餐后计划。")
-        )
-    }
+    val messages = remember { mutableStateListOf(AgentMessage("assistant", "你好，我是银龄智护运动助手。")) }
 
-    LaunchedEffect(userId) {
-        if (isLoggedIn && userId != null) {
-            tripViewModel.getRecentTrips(userId, 5)
-        }
-    }
-
+    LaunchedEffect(userId) { if (isLoggedIn && userId != null) tripViewModel.getRecentTrips(userId, 5) }
+    
     LaunchedEffect(locationPermissionsState.allPermissionsGranted) {
         if (locationPermissionsState.allPermissionsGranted) {
-            userLocation =
-                    try {
-                        fetchCurrentLocation(context)?.let { Pair(it.latitude, it.longitude) }
-                    } catch (e: Exception) {
-                        null
-                    }
+            userLocation = try { fetchCurrentLocation(context)?.let { Pair(it.latitude, it.longitude) } } catch (e: Exception) { null }
         }
     }
 
     LaunchedEffect(generateTripState) {
-        when (val state = generateTripState) {
-            is GenerateTripState.Success -> {
-                val response = state.response
-                val tripPlan = response.data ?: return@LaunchedEffect
-                val trace = tripPlan.agentTrace ?: response.agentTrace ?: emptyList()
-                val flowType = response.flowType?.lowercase()
-                val traceSummary =
-                        if (trace.isNotEmpty()) {
-                            val totalLatency = trace.sumOf { it.latencyMs }
-                            "Agent执行${trace.size}步，总耗时${totalLatency}ms。"
-                        } else {
-                            ""
-                        }
-                val fallbackHint =
-                        if (flowType == "legacy") "系统已自动切换到标准流程。" else ""
-
-                messages.add(
-                        AgentMessage(
-                                role = "assistant",
-                                content =
-                                        "已生成计划：${tripPlan.title}，点击下方可查看详情。$traceSummary$fallbackHint",
-                                tripId = tripPlan.tripId,
-                                flowType = flowType,
-                                trace = trace
-                        )
-                )
-                tripViewModel.resetGenerateTripState()
-            }
-            is GenerateTripState.Error -> {
-                messages.add(AgentMessage("assistant", "生成失败：${state.message}"))
-                tripViewModel.resetGenerateTripState()
-            }
-            else -> {}
+        if (generateTripState is GenerateTripState.Success) {
+            val res = (generateTripState as GenerateTripState.Success).response
+            val trip = res.data ?: return@LaunchedEffect
+            messages.add(AgentMessage("assistant", "已生成计划：${trip.title}", trip.tripId, res.flowType?.lowercase(), trip.agentTrace ?: res.agentTrace ?: emptyList()))
+            tripViewModel.resetGenerateTripState()
         }
     }
 
-    val suggestions = listOf(
-            "给我一个30分钟晚饭后散步计划",
-            "今天只想做低强度运动",
-            "帮我安排周末两天减脂计划",
-            "生成适合膝盖不适的运动"
-    )
+    val suggestions = listOf("30分钟散步", "低强度运动", "周末减脂", "膝盖友好")
+    val keyboardHeightPx = WindowInsets.ime.getBottom(density)
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    // 使用连续 inset，避免键盘收起末段在 0 与导航栏高度之间跳变导致闪动
+    val bottomInsetPx = maxOf(keyboardHeightPx, navBottomPx)
+    val bottomInset = with(density) { bottomInsetPx.toDp() }
 
-    Column(
-            modifier =
-                    Modifier.fillMaxSize()
-                            .background(
-                                    Brush.verticalGradient(
-                                        listOf(PlanBgTop, Color(0xFFEDF2F6), PlanBgBottom)
-                                    )
-                            )
-                            .imePadding()
-    ) {
-        TopAppBar(
-                title = {
-                    Column {
-                        Text("AI 运动助手", fontWeight = FontWeight.Bold, color = PlanPrimary)
-                        Text("对话式规划", fontSize = 12.sp, color = PlanSub)
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "返回", tint = PlanPrimary)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-        )
-
-        Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            suggestions.forEachIndexed { index, suggestion ->
-                if (index < 2) {
-                    SuggestionChip(text = suggestion) { inputText = suggestion }
-                }
-            }
+    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PlanBgTop, Color(0xFFEEF8F0), PlanBgBottom)))) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(PlanHeaderGlow.copy(alpha = 0.16f), radius = 320f, center = Offset(size.width * 0.92f, size.height * 0.08f))
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(messages) { message ->
-                ChatBubble(
-                        message = message,
-                        onViewPlan = { tripId -> navController.navigate(Screen.TripDetail.createRoute(tripId.toString())) }
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            // 关键：强制 Scaffold 内部不产生任何间距，由我们手动控制
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                TopAppBar(
+                    title = { Text("AI 运动助手", fontWeight = FontWeight.Bold, color = PlanPrimary) },
+                    navigationIcon = {
+                        IconButton(onClick = { navController.navigateUp() }) {
+                            Icon(Icons.Default.KeyboardArrowLeft, "返回", tint = PlanPrimary)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
             }
+        ) { innerPadding ->
+            // 内容区不参与键盘位移，输入栏单独作为底部悬浮层处理
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                // 1. 顶部词条
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(suggestions) { text ->
+                        SuggestionChip(text) { inputText = text }
+                    }
+                }
 
-            if (generateTripState is GenerateTripState.Loading) {
-                item {
-                    AgentGeneratingCard()
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 2. 消息列表（占据所有剩余空间）
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(messages) { ChatBubble(it) { id -> navController.navigate(Screen.TripDetail.createRoute(id.toString())) } }
+                    if (generateTripState is GenerateTripState.Loading) item { AgentGeneratingCard() }
                 }
             }
-
-
         }
 
+        // 3. 输入框（作为底部悬浮层，仅按单一 inset 上移）
         Surface(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .background(Color.Transparent)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            color = Color(0xCCFFFFFF),
-            shape = RoundedCornerShape(22.dp),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = bottomInset),
+            color = Color(0xF2FFFFFF),
+            shape = RoundedCornerShape(24.dp),
+            shadowElevation = 4.dp
         ) {
             Row(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .border(
-                            width = 1.dp,
-                            color = Color(0x334D6FA4),
-                            shape = RoundedCornerShape(22.dp)
-                        )
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, PlanAccent.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                modifier = Modifier.weight(1f),
-                        placeholder = { Text("输入你的运动需求...") },
-                        shape = RoundedCornerShape(14.dp),
-                singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = {
-                            if (inputText.isBlank()) return@KeyboardActions
-                            if (!isLoggedIn || userId == null) {
-                                navController.navigate(Screen.Login.route)
-                                return@KeyboardActions
-                            }
-                            if (!locationPermissionsState.allPermissionsGranted) {
-                                locationPermissionsState.launchMultiplePermissionRequest()
-                                return@KeyboardActions
-                            }
-                            val prompt = inputText.trim()
-                            messages.add(AgentMessage("user", prompt))
-                            inputText = ""
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 52.dp),
+                    placeholder = { Text("输入运动需求...", color = PlanSub.copy(alpha = 0.7f)) },
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = {
+                        if (inputText.isNotBlank() && userId != null) {
+                            val p = inputText.trim(); messages.add(AgentMessage("user", p)); inputText = ""
                             tripViewModel.generateTrip(
-                                    userId = userId,
-                                    query = prompt,
-                                    latitude = userLocation?.first,
-                                    longitude = userLocation?.second
+                                userId = userId,
+                                query = p,
+                                latitude = userLocation?.first,
+                                longitude = userLocation?.second
                             )
-                        }),
-                        colors =
-                                OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFFF7FAFF),
-                                unfocusedContainerColor = Color(0xFFF7FAFF),
-                                focusedBorderColor = PlanAccent,
-                                unfocusedBorderColor = Color(0xFFD9E0E6)
-                                )
+                        }
+                    }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = PlanInputBg,
+                        unfocusedContainerColor = PlanInputBg,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    )
                 )
-                Surface(
-                        modifier = Modifier.size(44.dp).clickable {
-                            if (inputText.isBlank()) return@clickable
-                            if (!isLoggedIn || userId == null) {
-                                navController.navigate(Screen.Login.route)
-                                return@clickable
-                            }
-                            if (!locationPermissionsState.allPermissionsGranted) {
-                                locationPermissionsState.launchMultiplePermissionRequest()
-                                return@clickable
-                            }
-                            val prompt = inputText.trim()
-                            messages.add(AgentMessage("user", prompt))
-                            inputText = ""
+                IconButton(
+                    onClick = {
+                        if (inputText.isNotBlank() && userId != null) {
+                            val p = inputText.trim(); messages.add(AgentMessage("user", p)); inputText = ""
                             tripViewModel.generateTrip(
-                                    userId = userId,
-                                    query = prompt,
-                                    latitude = userLocation?.first,
-                                    longitude = userLocation?.second
+                                userId = userId,
+                                query = p,
+                                latitude = userLocation?.first,
+                                longitude = userLocation?.second
                             )
-                        },
-                        shape = CircleShape,
-                        color = PlanAccent
+                        }
+                    },
+                    modifier = Modifier.size(42.dp).background(PlanAccent, CircleShape)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", tint = Color.White)
-                    }
+                    Icon(Icons.AutoMirrored.Filled.Send, null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
     }
 }
 
+// --- 以下为辅助组件，代码同前 ---
 @Suppress("MissingPermission")
 private suspend fun fetchCurrentLocation(context: Context): Location? {
     return withContext(Dispatchers.IO) {
         try {
-            val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
-            val lastLocation = fusedLocationClient.lastLocation.await()
-            if (lastLocation != null) {
-                val timeDiff = System.currentTimeMillis() - lastLocation.time
-                if (timeDiff in 0..60_000) {
-                    return@withContext lastLocation
-                }
-            }
-
-            fusedLocationClient
-                    .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                    .await()
-        } catch (e: Exception) {
-            null
-        }
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
+        } catch (e: Exception) { null }
     }
 }
 
 @Composable
 private fun SuggestionChip(text: String, onClick: () -> Unit) {
-    Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = PlanAccentSoft,
-            modifier = Modifier.clickable(onClick = onClick)
-    ) {
-        Text(
-                text = text,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            color = Color(0xFF5D6F86),
-                fontSize = 12.sp,
-                maxLines = 1
-        )
+    Surface(shape = RoundedCornerShape(14.dp), color = PlanAccentSoft, modifier = Modifier.clickable(onClick = onClick)) {
+        Text(text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = PlanSub, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
     val isUser = message.role == "user"
-    Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
-    ) {
-        Surface(
-                shape = RoundedCornerShape(16.dp),
-            color = if (isUser) PlanAccent else Color.White,
-                tonalElevation = if (isUser) 0.dp else 1.dp,
-                modifier = Modifier.fillMaxWidth(0.86f)
-        ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+        Surface(shape = RoundedCornerShape(16.dp), color = if (isUser) PlanAccent else Color.White, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth(0.88f)) {
             Column(modifier = Modifier.padding(12.dp)) {
                 if (!isUser) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Psychology, contentDescription = null, tint = PlanAccent, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Psychology, null, tint = PlanAccent, modifier = Modifier.size(16.dp))
                         Text("运动Agent", color = PlanAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(Modifier.height(6.dp))
                 }
-                Text(
-                        message.content,
-                        color = if (isUser) Color.White else PlanPrimary,
-                        lineHeight = 20.sp
-                )
-                if (!isUser && message.flowType != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FlowTypeBadge(flowType = message.flowType)
-                }
-                if (!isUser && message.trace.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    AgentTraceCard(trace = message.trace)
-                }
+                Text(message.content, color = if (isUser) Color.White else PlanPrimary)
                 if (message.tripId != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(onClick = { onViewPlan(message.tripId) }) {
-                        Text("查看计划详情", color = PlanAccent, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { onViewPlan(message.tripId) }, colors = ButtonDefaults.buttonColors(containerColor = PlanAccentSoft), shape = RoundedCornerShape(8.dp)) {
+                        Text("查看计划详情", color = PlanAccent, fontSize = 12.sp)
                     }
                 }
             }
@@ -426,92 +273,30 @@ private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
 
 @Composable
 private fun AgentGeneratingCard() {
-    val pendingSteps =
-            listOf(
-                    "读取用户上下文",
-                    "读取今日摄入热量",
-                    "AI生成行程计划",
-                    "保存行程数据"
-            )
-    Surface(shape = RoundedCornerShape(16.dp), color = Color.White) {
-        Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = PlanAccent
-                )
-                Text("正在为你规划运动行程...", color = PlanPrimary, fontSize = 13.sp)
-            }
-            pendingSteps.forEachIndexed { index, stepName ->
-                Text(
-                        text = "${index + 1}. ⏳ $stepName",
-                        color = PlanSub,
-                        fontSize = 12.sp
-                )
-            }
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth().border(1.dp, PlanAccent.copy(0.1f), RoundedCornerShape(16.dp))) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = PlanAccent)
+            Text("Agent 正在规划中...", color = PlanPrimary, fontSize = 14.sp)
         }
-    }
-}
-
-@Composable
-private fun FlowTypeBadge(flowType: String) {
-    val isAgent = flowType == "agent"
-    val bgColor = if (isAgent) PlanAccentSoft else PlanWarnBg
-    val textColor = if (isAgent) PlanAccent else PlanWarnText
-    val text = if (isAgent) "流程类型：Agent智能编排" else "流程类型：Legacy自动降级"
-
-    Surface(shape = RoundedCornerShape(12.dp), color = bgColor) {
-        Text(
-                text = text,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                color = textColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-        )
     }
 }
 
 @Composable
 private fun AgentTraceCard(trace: List<AgentTraceStep>) {
-    val totalLatency = trace.sumOf { it.latencyMs }
-    Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFF7FAFF)) {
-        Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                    text = "执行步骤 ${trace.size} 个，总耗时 ${totalLatency}ms",
-                    color = PlanPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-            )
-            trace.forEachIndexed { index, step ->
-                val statusIcon = if (step.ok) "✅" else "❌"
-                val retryText = if (step.attempt > 1) " (重试${step.attempt}次)" else ""
-                Text(
-                        text =
-                                "${index + 1}. $statusIcon ${toolDisplayName(step.tool)} · ${step.latencyMs}ms$retryText",
-                        color = if (step.ok) PlanSub else PlanWarnText,
-                        fontSize = 12.sp
-                )
-            }
+    Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFF1F4F9), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text("Agent Trace", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            trace.forEach { step -> Text("${if (step.ok) "✅" else "❌"} ${step.tool}", fontSize = 11.sp) }
         }
     }
 }
 
-private fun toolDisplayName(tool: String): String {
-    return when (tool) {
-        "tool_get_user_context" -> "读取用户上下文"
-        "tool_get_today_intake" -> "读取今日摄入热量"
-        "tool_generate_trip_data" -> "AI生成行程计划"
-        "tool_persist_trip" -> "保存行程数据"
-        else -> tool
-    }
+
+
+private fun toolDisplayName(tool: String): String = when (tool) {
+    "tool_get_user_context" -> "获取用户画像"
+    "tool_get_today_intake" -> "查询营养摄入"
+    "tool_generate_trip_data" -> "LLM 路径规划"
+    "tool_persist_trip" -> "数据持久化"
+    else -> tool
 }

@@ -1,5 +1,4 @@
 package com.example.lifehub.ui.components
-import com.example.lifehub.BuildConfig
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,6 +20,7 @@ import coil.compose.AsyncImage
 import com.example.lifehub.data.AfterMealData
 import com.example.lifehub.data.DishFeature
 import com.example.lifehub.data.MealFeatures
+import com.example.lifehub.network.RetrofitClient
 
 private val ForestGreen = Color(0xFF2D5A27)
 private val VitalOrange = Color(0xFFFF6B35)
@@ -251,8 +251,7 @@ private fun ComparisonImageCard(
             contentAlignment = Alignment.Center
         ) {
             val imageModel = remember(localUri, imageUrl) {
-                val baseUrl = "http://192.168.137.2:8000/api/food/images"
-                val fullImageUrl = if (imageUrl.isNullOrBlank()) null else "$baseUrl$imageUrl"
+                val fullImageUrl = RetrofitClient.buildFoodImageUrl(imageUrl)
                 when {
                     !localUri.isNullOrBlank() -> Uri.parse(localUri)
                     !fullImageUrl.isNullOrBlank() -> fullImageUrl
