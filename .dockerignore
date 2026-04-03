@@ -10,14 +10,13 @@ __pycache__
 .pytest_cache
 
 build
-cache
 offline_packages
 
 uploads
 .history
 test
 docs
-
+migrations
 .env
 .env.txt
 *.log
