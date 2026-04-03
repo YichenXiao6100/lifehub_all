@@ -1,12 +1,16 @@
 package com.example.lifehub.viewmodel
 
+import android.app.Application
 import android.util.Log
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lifehub.data.*
 import com.example.lifehub.data.UserSession
+import com.example.lifehub.data.local.AppDatabase
 import com.example.lifehub.data.local.OfflinePackageManager
+import com.example.lifehub.data.repository.ChatRepository
 import com.example.lifehub.network.RetrofitClient
+import com.example.lifehub.services.ChatConversationService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,9 +21,14 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** 行程ViewModel - 管理行程相关的状态和API调用 */
-class TripViewModel : ViewModel() {
+class TripViewModel(application: Application) : AndroidViewModel(application) {
 
     private val apiService = RetrofitClient.apiService
+    private val chatConversationService by lazy {
+        val db = AppDatabase.getInstance(getApplication())
+        val repository = ChatRepository(apiService, db.chatSessionDao(), db.chatMessageDao())
+        ChatConversationService(repository)
+    }
     private var routesRequestSeq: Int = 0
 
     // 生成行程状态
@@ -93,22 +102,19 @@ class TripViewModel : ViewModel() {
         viewModelScope.launch {
             _chatSessionsState.value = ChatSessionsState.Loading
             try {
-                val response = apiService.getChatSessions(userId)
-                if (response.code == 200) {
-                    val sessions = response.data
-                    _chatSessionsState.value = ChatSessionsState.Success(sessions)
-                    val currentId = _currentChatSessionId.value
-                    if (currentId == null || sessions.none { it.id == currentId }) {
-                        val firstSession = sessions.firstOrNull()
-                        _currentChatSessionId.value = firstSession?.id
-                        if (firstSession != null) {
-                            loadChatMessages(firstSession.id, userId)
-                        } else {
-                            _chatMessagesState.value = ChatMessagesState.Idle
-                        }
+                val sessions = withContext(Dispatchers.IO) {
+                    chatConversationService.loadSessions(userId)
+                }
+                _chatSessionsState.value = ChatSessionsState.Success(sessions)
+                val currentId = _currentChatSessionId.value
+                if (currentId == null || sessions.none { it.id == currentId }) {
+                    val firstSession = sessions.firstOrNull()
+                    _currentChatSessionId.value = firstSession?.id
+                    if (firstSession != null) {
+                        loadChatMessages(firstSession.id, userId)
+                    } else {
+                        _chatMessagesState.value = ChatMessagesState.Success(emptyList())
                     }
-                } else {
-                    _chatSessionsState.value = ChatSessionsState.Error(response.message ?: "获取会话失败")
                 }
             } catch (e: Exception) {
                 _chatSessionsState.value = ChatSessionsState.Error(e.message ?: "网络请求失败")
@@ -123,13 +129,11 @@ class TripViewModel : ViewModel() {
         viewModelScope.launch {
             _chatMessagesState.value = ChatMessagesState.Loading
             try {
-                val response = apiService.getChatSessionMessages(sessionId, userId)
-                if (response.code == 200) {
-                    _currentChatSessionId.value = sessionId
-                    _chatMessagesState.value = ChatMessagesState.Success(response.data)
-                } else {
-                    _chatMessagesState.value = ChatMessagesState.Error(response.message ?: "获取消息失败")
+                val messages = withContext(Dispatchers.IO) {
+                    chatConversationService.loadMessages(sessionId, userId)
                 }
+                _currentChatSessionId.value = sessionId
+                _chatMessagesState.value = ChatMessagesState.Success(messages)
             } catch (e: Exception) {
                 _chatMessagesState.value = ChatMessagesState.Error(e.message ?: "网络请求失败")
             }
@@ -141,19 +145,12 @@ class TripViewModel : ViewModel() {
      */
     suspend fun createChatSession(userId: Int, title: String? = null, assistantType: String = "exercise"): Int? {
         return try {
-            val response = apiService.createChatSession(
-                ChatSessionCreateRequest(
-                    userId = userId,
-                    title = title,
-                    assistantType = assistantType
-                )
-            )
-            if (response.code == 200 && response.data != null) {
-                _currentChatSessionId.value = response.data.id
-                response.data.id
-            } else {
-                null
+            val session = withContext(Dispatchers.IO) {
+                chatConversationService.createSession(userId, title, assistantType)
             }
+            _currentChatSessionId.value = session.id
+            loadChatSessions(userId)
+            session.id
         } catch (e: Exception) {
             null
         }
@@ -173,14 +170,14 @@ class TripViewModel : ViewModel() {
     fun deleteChatSession(sessionId: Int, userId: Int) {
         viewModelScope.launch {
             try {
-                val response = apiService.deleteChatSession(sessionId, userId)
-                if (response.code == 200) {
-                    if (_currentChatSessionId.value == sessionId) {
-                        _currentChatSessionId.value = null
-                        _chatMessagesState.value = ChatMessagesState.Idle
-                    }
-                    loadChatSessions(userId)
+                withContext(Dispatchers.IO) {
+                    chatConversationService.deleteSession(sessionId, userId)
                 }
+                if (_currentChatSessionId.value == sessionId) {
+                    _currentChatSessionId.value = null
+                    _chatMessagesState.value = ChatMessagesState.Success(emptyList())
+                }
+                loadChatSessions(userId)
             } catch (e: Exception) {
                 Log.e("TripViewModel", "删除会话失败: ${e.message}")
             }
@@ -205,11 +202,11 @@ class TripViewModel : ViewModel() {
             }
 
             try {
-                apiService.saveChatMessage(
-                    sessionId = sessionId,
-                    request = ChatMessageCreateRequest(content = query, role = "user")
-                )
+                withContext(Dispatchers.IO) {
+                    chatConversationService.saveUserMessage(sessionId, query)
+                }
                 loadChatMessages(sessionId, userId)
+                loadChatSessions(userId)
             } catch (e: Exception) {
                 _generateTripState.value = GenerateTripState.Error(e.message ?: "保存消息失败")
                 return@launch
@@ -265,7 +262,17 @@ class TripViewModel : ViewModel() {
 
                 if (response.code == 200 && response.data != null) {
                     _generateTripState.value = GenerateTripState.Success(response)
-                                onSuccess?.invoke(response)
+                    if (sessionId != null) {
+                        withContext(Dispatchers.IO) {
+                            chatConversationService.saveAssistantMessage(
+                                sessionId = sessionId,
+                                content = "已生成计划：${response.data.title}",
+                                tripId = response.data.tripId,
+                                flowType = response.flowType?.lowercase()
+                            )
+                        }
+                    }
+                    onSuccess?.invoke(response)
                 } else {
                     _generateTripState.value =
                             GenerateTripState.Error(response.message ?: "生成运动计划失败")
@@ -388,6 +395,9 @@ class TripViewModel : ViewModel() {
         _homeTripsState.value = HomeTripsState.Idle
         _recentTripsState.value = RecentTripsState.Idle
         _tripListState.value = TripListState.Idle
+        _chatSessionsState.value = ChatSessionsState.Idle
+        _chatMessagesState.value = ChatMessagesState.Idle
+        _currentChatSessionId.value = null
     }
 
     /** 重置首页行程状态 */

@@ -1,11 +1,16 @@
 package com.example.lifehub.data.local
 
 import com.example.lifehub.data.DietRecord
+import com.example.lifehub.data.ChatMessageData
+import com.example.lifehub.data.ChatSessionData
+import com.example.lifehub.data.AgentTraceStep
 import com.example.lifehub.data.TripItem
 import com.example.lifehub.data.TripPlan
 import com.example.lifehub.data.TripSummary
 import com.example.lifehub.data.UserPreferencesData
 import com.example.lifehub.data.ExerciseRecordResponseData
+import com.example.lifehub.data.local.entity.ChatMessageEntity
+import com.example.lifehub.data.local.entity.ChatSessionEntity
 import com.example.lifehub.data.local.entity.DietRecordEntity
 import com.example.lifehub.data.local.entity.ExerciseRecordEntity
 import com.example.lifehub.data.local.entity.TripPlanEntity
@@ -19,6 +24,70 @@ import com.google.gson.reflect.TypeToken
  */
 object EntityMapper {
     private val gson = Gson()
+
+    // ==================== Chat 映射 ====================
+
+    /** 网络模型 -> 会话Entity */
+    fun toChatSessionEntity(data: ChatSessionData): ChatSessionEntity {
+        return ChatSessionEntity(
+            sessionId = data.id,
+            userId = data.userId,
+            title = data.title,
+            assistantType = data.assistantType,
+            createdAt = data.createdAt,
+            updatedAt = data.updatedAt,
+            isDeleted = data.isDeleted,
+            lastSyncedAt = System.currentTimeMillis()
+        )
+    }
+
+    /** 会话Entity -> 网络模型 */
+    fun toChatSessionData(entity: ChatSessionEntity): ChatSessionData {
+        return ChatSessionData(
+            id = entity.sessionId,
+            userId = entity.userId,
+            title = entity.title,
+            assistantType = entity.assistantType,
+            createdAt = entity.createdAt,
+            updatedAt = entity.updatedAt,
+            isDeleted = entity.isDeleted
+        )
+    }
+
+    /** 网络模型 -> 消息Entity */
+    fun toChatMessageEntity(data: ChatMessageData): ChatMessageEntity {
+        return ChatMessageEntity(
+            messageId = data.id,
+            sessionId = data.sessionId,
+            role = data.role,
+            content = data.content,
+            tripId = data.tripId,
+            flowType = data.flowType,
+            traceJson = data.traceJson?.let { gson.toJson(it) },
+            createdAt = data.createdAt,
+            lastSyncedAt = System.currentTimeMillis()
+        )
+    }
+
+    /** 消息Entity -> 网络模型 */
+    fun toChatMessageData(entity: ChatMessageEntity): ChatMessageData {
+        val traceType = object : TypeToken<List<AgentTraceStep>>() {}.type
+        val trace = try {
+            entity.traceJson?.let { gson.fromJson<List<AgentTraceStep>>(it, traceType) }
+        } catch (_: Exception) {
+            null
+        }
+        return ChatMessageData(
+            id = entity.messageId ?: entity.localId.toInt(),
+            sessionId = entity.sessionId,
+            role = entity.role,
+            content = entity.content,
+            tripId = entity.tripId,
+            flowType = entity.flowType,
+            traceJson = trace,
+            createdAt = entity.createdAt
+        )
+    }
 
     // ==================== User 映射 ====================
 

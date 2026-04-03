@@ -7,8 +7,12 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.example.lifehub.data.local.dao.DietRecordDao
 import com.example.lifehub.data.local.dao.ExerciseRecordDao
+import com.example.lifehub.data.local.dao.ChatMessageDao
+import com.example.lifehub.data.local.dao.ChatSessionDao
 import com.example.lifehub.data.local.dao.TripPlanDao
 import com.example.lifehub.data.local.dao.UserDao
+import com.example.lifehub.data.local.entity.ChatMessageEntity
+import com.example.lifehub.data.local.entity.ChatSessionEntity
 import com.example.lifehub.data.local.entity.DietRecordEntity
 import com.example.lifehub.data.local.entity.ExerciseRecordEntity
 import com.example.lifehub.data.local.entity.TripPlanEntity
@@ -23,9 +27,11 @@ import com.example.lifehub.data.local.entity.UserEntity
         UserEntity::class,
         DietRecordEntity::class,
         ExerciseRecordEntity::class,
-        TripPlanEntity::class
+        TripPlanEntity::class,
+        ChatSessionEntity::class,
+        ChatMessageEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -35,6 +41,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dietRecordDao(): DietRecordDao
     abstract fun exerciseRecordDao(): ExerciseRecordDao
     abstract fun tripPlanDao(): TripPlanDao
+    abstract fun chatSessionDao(): ChatSessionDao
+    abstract fun chatMessageDao(): ChatMessageDao
 
     companion object {
         private const val DATABASE_NAME = "lifehub_database"
