@@ -98,6 +98,47 @@ interface ApiService {
         @POST("/api/trip/generate")
         suspend fun generateTrip(@Body request: GenerateTripRequest): GenerateTripResponse
 
+        // ==================== AI会话服务 ====================
+
+        /**
+         * 新建AI会话 POST /api/chat/sessions
+         */
+        @POST("/api/chat/sessions")
+        suspend fun createChatSession(@Body request: ChatSessionCreateRequest): ChatSessionResponse
+
+        /**
+         * 获取AI会话列表 GET /api/chat/sessions
+         */
+        @GET("/api/chat/sessions")
+        suspend fun getChatSessions(@Query("userId") userId: Int): ChatSessionListResponse
+
+        /**
+         * 获取会话聊天记录 GET /api/chat/sessions/{id}/messages
+         */
+        @GET("/api/chat/sessions/{session_id}/messages")
+        suspend fun getChatSessionMessages(
+                @Path("session_id") sessionId: Int,
+                @Query("userId") userId: Int
+        ): ChatMessageListResponse
+
+        /**
+         * 保存用户消息 POST /api/chat/sessions/{id}/messages
+         */
+        @POST("/api/chat/sessions/{session_id}/messages")
+        suspend fun saveChatMessage(
+                @Path("session_id") sessionId: Int,
+                @Body request: ChatMessageCreateRequest
+        ): ChatMessageResponse
+
+        /**
+         * 删除AI会话 DELETE /api/chat/sessions/{id}
+         */
+        @DELETE("/api/chat/sessions/{session_id}")
+        suspend fun deleteChatSession(
+                @Path("session_id") sessionId: Int,
+                @Query("userId") userId: Int
+        ): ApiResponse
+
         /**
          * 获取行程详情 GET /api/trip/{tripId}
          * @param tripId 行程ID

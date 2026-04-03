@@ -42,6 +42,18 @@ class TripViewModel : ViewModel() {
     private val _tripListState = MutableStateFlow<TripListState>(TripListState.Idle)
     val tripListState: StateFlow<TripListState> = _tripListState.asStateFlow()
 
+    // AI会话状态
+    private val _chatSessionsState = MutableStateFlow<ChatSessionsState>(ChatSessionsState.Idle)
+    val chatSessionsState: StateFlow<ChatSessionsState> = _chatSessionsState.asStateFlow()
+
+    // AI会话消息状态
+    private val _chatMessagesState = MutableStateFlow<ChatMessagesState>(ChatMessagesState.Idle)
+    val chatMessagesState: StateFlow<ChatMessagesState> = _chatMessagesState.asStateFlow()
+
+    // 当前选中的会话ID
+    private val _currentChatSessionId = MutableStateFlow<Int?>(null)
+    val currentChatSessionId: StateFlow<Int?> = _currentChatSessionId.asStateFlow()
+
     // Phase 24: 帕累托路径状态
     private val _routesState = MutableStateFlow<RoutesState>(RoutesState.Idle)
     val routesState: StateFlow<RoutesState> = _routesState.asStateFlow()
@@ -75,6 +87,150 @@ class TripViewModel : ViewModel() {
     }
 
     /**
+     * 加载用户AI会话列表
+     */
+    fun loadChatSessions(userId: Int) {
+        viewModelScope.launch {
+            _chatSessionsState.value = ChatSessionsState.Loading
+            try {
+                val response = apiService.getChatSessions(userId)
+                if (response.code == 200) {
+                    val sessions = response.data
+                    _chatSessionsState.value = ChatSessionsState.Success(sessions)
+                    val currentId = _currentChatSessionId.value
+                    if (currentId == null || sessions.none { it.id == currentId }) {
+                        val firstSession = sessions.firstOrNull()
+                        _currentChatSessionId.value = firstSession?.id
+                        if (firstSession != null) {
+                            loadChatMessages(firstSession.id, userId)
+                        } else {
+                            _chatMessagesState.value = ChatMessagesState.Idle
+                        }
+                    }
+                } else {
+                    _chatSessionsState.value = ChatSessionsState.Error(response.message ?: "获取会话失败")
+                }
+            } catch (e: Exception) {
+                _chatSessionsState.value = ChatSessionsState.Error(e.message ?: "网络请求失败")
+            }
+        }
+    }
+
+    /**
+     * 加载某个会话的消息
+     */
+    fun loadChatMessages(sessionId: Int, userId: Int) {
+        viewModelScope.launch {
+            _chatMessagesState.value = ChatMessagesState.Loading
+            try {
+                val response = apiService.getChatSessionMessages(sessionId, userId)
+                if (response.code == 200) {
+                    _currentChatSessionId.value = sessionId
+                    _chatMessagesState.value = ChatMessagesState.Success(response.data)
+                } else {
+                    _chatMessagesState.value = ChatMessagesState.Error(response.message ?: "获取消息失败")
+                }
+            } catch (e: Exception) {
+                _chatMessagesState.value = ChatMessagesState.Error(e.message ?: "网络请求失败")
+            }
+        }
+    }
+
+    /**
+     * 新建会话并切换
+     */
+    suspend fun createChatSession(userId: Int, title: String? = null, assistantType: String = "exercise"): Int? {
+        return try {
+            val response = apiService.createChatSession(
+                ChatSessionCreateRequest(
+                    userId = userId,
+                    title = title,
+                    assistantType = assistantType
+                )
+            )
+            if (response.code == 200 && response.data != null) {
+                _currentChatSessionId.value = response.data.id
+                response.data.id
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 选择会话
+     */
+    fun selectChatSession(sessionId: Int, userId: Int) {
+        _currentChatSessionId.value = sessionId
+        loadChatMessages(sessionId, userId)
+    }
+
+    /**
+     * 删除会话
+     */
+    fun deleteChatSession(sessionId: Int, userId: Int) {
+        viewModelScope.launch {
+            try {
+                val response = apiService.deleteChatSession(sessionId, userId)
+                if (response.code == 200) {
+                    if (_currentChatSessionId.value == sessionId) {
+                        _currentChatSessionId.value = null
+                        _chatMessagesState.value = ChatMessagesState.Idle
+                    }
+                    loadChatSessions(userId)
+                }
+            } catch (e: Exception) {
+                Log.e("TripViewModel", "删除会话失败: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * 发送AI运动助手消息：保存用户消息 -> 调用生成 -> 让后端保存assistant回复
+     */
+    fun sendChatPrompt(
+            userId: Int,
+            query: String,
+            latitude: Double? = null,
+            longitude: Double? = null,
+            preferences: UserPreferences? = null
+    ) {
+        viewModelScope.launch {
+            val sessionId = _currentChatSessionId.value ?: createChatSession(userId, query.take(20))
+            if (sessionId == null) {
+                _generateTripState.value = GenerateTripState.Error("创建会话失败")
+                return@launch
+            }
+
+            try {
+                apiService.saveChatMessage(
+                    sessionId = sessionId,
+                    request = ChatMessageCreateRequest(content = query, role = "user")
+                )
+                loadChatMessages(sessionId, userId)
+            } catch (e: Exception) {
+                _generateTripState.value = GenerateTripState.Error(e.message ?: "保存消息失败")
+                return@launch
+            }
+
+            generateTrip(
+                    userId = userId,
+                    query = query,
+                    preferences = preferences,
+                    latitude = latitude,
+                    longitude = longitude,
+                    sessionId = sessionId,
+                    onSuccess = {
+                        loadChatMessages(sessionId, userId)
+                        loadChatSessions(userId)
+                    }
+            )
+        }
+    }
+
+    /**
      * 生成运动计划
      * @param userId 用户ID
      * @param query 用户输入的运动需求
@@ -87,7 +243,9 @@ class TripViewModel : ViewModel() {
             query: String,
             preferences: UserPreferences? = null,
             latitude: Double? = null,
-            longitude: Double? = null
+            longitude: Double? = null,
+            sessionId: Int? = null,
+            onSuccess: ((GenerateTripResponse) -> Unit)? = null
     ) {
         viewModelScope.launch {
             _generateTripState.value = GenerateTripState.Loading
@@ -100,12 +258,14 @@ class TripViewModel : ViewModel() {
                                         query = query,
                                         preferences = preferences,
                                         latitude = latitude,
-                                        longitude = longitude
+                                        longitude = longitude,
+                                        sessionId = sessionId
                                 )
                         )
 
                 if (response.code == 200 && response.data != null) {
                     _generateTripState.value = GenerateTripState.Success(response)
+                                onSuccess?.invoke(response)
                 } else {
                     _generateTripState.value =
                             GenerateTripState.Error(response.message ?: "生成运动计划失败")

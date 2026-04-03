@@ -50,7 +50,8 @@ data class GenerateTripRequest(
         @SerializedName("query") val query: String,
         @SerializedName("preferences") val preferences: UserPreferences?,
         @SerializedName("latitude") val latitude: Double? = null,
-        @SerializedName("longitude") val longitude: Double? = null
+        @SerializedName("longitude") val longitude: Double? = null,
+        @SerializedName("sessionId") val sessionId: Int? = null
 )
 
 /** 生成行程响应 */

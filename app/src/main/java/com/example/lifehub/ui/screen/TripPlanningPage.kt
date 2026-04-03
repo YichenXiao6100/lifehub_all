@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.*
@@ -35,6 +37,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.lifehub.data.AgentTraceStep
+import com.example.lifehub.data.ChatMessageData
+import com.example.lifehub.data.ChatMessagesState
+import com.example.lifehub.data.ChatSessionData
+import com.example.lifehub.data.ChatSessionsState
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
 import com.example.lifehub.viewmodel.GenerateTripState
@@ -80,6 +86,10 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
     val userId = try { UserSession.getUserId() } catch (e: Exception) { null }
 
     val generateTripState by tripViewModel.generateTripState.collectAsState()
+    val chatSessionsState by tripViewModel.chatSessionsState.collectAsState()
+    val chatMessagesState by tripViewModel.chatMessagesState.collectAsState()
+    val currentChatSessionId by tripViewModel.currentChatSessionId.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
     var inputText by remember { mutableStateOf("") }
     val messages = remember { mutableStateListOf(AgentMessage("assistant", "你好，我是银龄智护运动助手。")) }
 
@@ -226,6 +236,25 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
             }
         }
     }
+
+    pendingDeleteSessionId?.let { sessionId ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSessionId = null },
+            title = { Text("删除会话") },
+            text = { Text("确定删除这个对话吗？删除后聊天记录也会一并移除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (userId != null) {
+                        tripViewModel.deleteChatSession(sessionId, userId)
+                    }
+                    pendingDeleteSessionId = null
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSessionId = null }) { Text("取消") }
+            }
+        )
+    }
 }
 
 // --- 以下为辅助组件，代码同前 ---
@@ -265,6 +294,79 @@ private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
                     Button(onClick = { onViewPlan(message.tripId) }, colors = ButtonDefaults.buttonColors(containerColor = PlanAccentSoft), shape = RoundedCornerShape(8.dp)) {
                         Text("查看计划详情", color = PlanAccent, fontSize = 12.sp)
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatSessionBar(
+    sessions: List<ChatSessionData>,
+    currentSessionId: Int?,
+    onSessionClick: (Int) -> Unit,
+    onCreateSession: () -> Unit,
+    onDeleteSession: (Int) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("会话列表", color = PlanPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            TextButton(onClick = onCreateSession) {
+                Text("新建对话", color = PlanAccent)
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(sessions) { session ->
+                val selected = session.id == currentSessionId
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (selected) PlanAccent else Color.White,
+                    modifier = Modifier.clickable { onSessionClick(session.id) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = session.title,
+                            color = if (selected) Color.White else PlanPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                        IconButton(onClick = { onDeleteSession(session.id) }, modifier = Modifier.size(18.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "删除会话",
+                                tint = if (selected) Color.White else PlanSub,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PlanAccentSoft,
+                    modifier = Modifier.clickable(onClick = onCreateSession)
+                ) {
+                    Text(
+                        text = "+",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = PlanAccent,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
