@@ -48,7 +48,7 @@ from app.models.trip import (
 )
 from app.services.trip_ai_service import get_trip_ai_service
 from app.services.chat_service import get_chat_service
-from app.services.mets_service import METsService
+from app.services.mets_service import get_mets_service
 from app.services.weather_service import get_weather_service
 from app.services.offline_package_service import OfflinePackageService
 from app.services.agent_orchestrator.trip_agent_orchestrator import TripAgentOrchestrator
@@ -76,7 +76,7 @@ def _route_debug(message: str, level: str = "info") -> None:
     except Exception:
         pass
 
-mets_service = METsService()
+mets_service = get_mets_service()
 weather_service = get_weather_service()
 offline_package_service = OfflinePackageService()
 

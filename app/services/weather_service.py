@@ -17,7 +17,7 @@ from app.crud import trip_plan_crud
 
 
 from typing import Dict, List, Optional, Any
-from app.services.mets_service import METsService
+from app.services.mets_service import get_mets_service
 
 class WeatherService:
     """
@@ -180,7 +180,7 @@ class WeatherService:
 
     def __init__(self):
         """初始化天气服务"""
-        self.mets_service = METsService()
+        self.mets_service = get_mets_service()
         self.amap_key = os.getenv("AMAP_KEY", "")
 
     def geocode_address(self, address: str) -> Optional[Dict[str, Any]]:

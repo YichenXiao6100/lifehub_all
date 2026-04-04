@@ -17,6 +17,8 @@ import os
 import uuid
 from typing import Any, Dict, List, Optional
 
+from app.utils.runtime_env import configure_runtime_environment
+
 logger = logging.getLogger(__name__)
 
 # 默认持久化目录
@@ -68,14 +70,19 @@ class VectorService:
             return
 
         try:
+            configure_runtime_environment()
             import chromadb
+            from chromadb.config import Settings
 
             # 确保数据目录存在
             if not os.path.exists(self._db_path):
                 os.makedirs(self._db_path, exist_ok=True)
                 logger.info(f"创建数据目录: {self._db_path}")
 
-            self._client = chromadb.PersistentClient(path=self._db_path)
+            self._client = chromadb.PersistentClient(
+                path=self._db_path,
+                settings=Settings(anonymized_telemetry=False),
+            )
             logger.info(f"ChromaDB 客户端连接成功: {self._db_path}")
         except Exception as e:
             logger.error(f"ChromaDB 客户端连接失败: {e}")

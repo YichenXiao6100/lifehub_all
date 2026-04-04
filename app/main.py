@@ -14,6 +14,10 @@ import asyncio
 # 加载环境变量
 load_dotenv()
 
+from app.utils.runtime_env import configure_runtime_environment
+
+configure_runtime_environment()
+
 # 导入路由
 from app.routers import food_router
 from app.routers import user as user_router

@@ -14,6 +14,8 @@ from typing import List, Optional, Union
 
 import numpy as np
 
+from app.utils.runtime_env import configure_runtime_environment
+
 logger = logging.getLogger(__name__)
 
 # BGE-M3 模型名称
@@ -64,6 +66,7 @@ class EmbeddingService:
             return
 
         try:
+            configure_runtime_environment()
             from sentence_transformers import SentenceTransformer
 
             logger.info(f"正在加载嵌入模型: {self._model_name} ...")

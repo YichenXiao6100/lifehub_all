@@ -135,7 +135,7 @@ def get_latest_recognition(
 
 def check_allergens(request: AllergenCheckRequest) -> AllergenCheckResponse:
     try:
-        result = allergen_service.check_allergens(
+        result = allergen_service.check_allergens_with_rag(
             food_name=request.food_name,
             ingredients=request.ingredients,
             user_allergens=request.user_allergens,
