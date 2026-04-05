@@ -350,7 +350,7 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
                 )
                 val response = RetrofitClient.apiService.createExerciseRecord(request)
                 if (response.code == 200 && response.data != null) {
-                    _saveState.value = SaveExerciseState.Success(response.data.id)
+                    _saveState.value = SaveExerciseState.Success(response.data)
                 } else {
                     _saveState.value = SaveExerciseState.Error(response.message)
                 }

@@ -673,6 +673,11 @@ private fun SaveSection(
             // 达成率数据会在后续通过查询接口获取（或由SaveState扩展携带）
         }
     }
+    LaunchedEffect(saveState) {
+        if (saveState is SaveExerciseState.Success) {
+            onSaveSuccess(saveState.record)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -757,6 +762,14 @@ private fun SaveSection(
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        /*
+                        Text(
+                            text = "运动记录已保存",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = SuccessGreen
+                        )
+                        */
                         Text(
                             text = "运动记录已保存",
                             fontSize = 16.sp,

@@ -64,7 +64,7 @@ sealed class SaveExerciseState {
     /** 保存中 */
     object Saving : SaveExerciseState()
     /** 保存成功 */
-    data class Success(val recordId: Int) : SaveExerciseState()
+    data class Success(val record: ExerciseRecordResponseData) : SaveExerciseState()
     /** 保存失败 */
     data class Error(val message: String) : SaveExerciseState()
 }
