@@ -200,6 +200,7 @@ class TripAgentOrchestrator:
                 preferences=context["preferences"],
                 calories_intake=total_calories_intake,
                 user_location=context["user_location"],
+                user_id=request.userId,
             )
             if not trip_result.ok:
                 raise RuntimeError(trip_result.error or "AI生成计划失败")

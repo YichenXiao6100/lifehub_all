@@ -58,7 +58,7 @@ class TripAIService():
 
 
 
-    def generate_trip(self, query: str, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None) -> dict:
+    def generate_trip(self, query: str, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None, user_id: int = None) -> dict:
         """
         生成运动计划（餐后运动规划）
 
@@ -67,15 +67,16 @@ class TripAIService():
             preferences: 用户偏好（健康目标、过敏原等）
             calories_intake: 今日已摄入卡路里
             user_location: 用户位置信息 {"latitude": float, "longitude": float}
+            user_id: 用户ID（用于AI调用日志）
 
         Returns:
             包含运动计划数据的字典
         """
         # 第一步：提取运动意图
-        intent = self._extract_exercise_intent(query, preferences, calories_intake, user_location)
+        intent = self._extract_exercise_intent(query, preferences, calories_intake, user_location, user_id)
 
         # 第二步：生成运动计划
-        trip_data = self._generate_exercise_plan(intent, preferences, calories_intake, user_location, query)
+        trip_data = self._generate_exercise_plan(intent, preferences, calories_intake, user_location, query, user_id)
 
         # 第三步：POI增强 - 用真实地点替换LLM虚构地点
         trip_data = self._enrich_plan_with_poi(trip_data, user_location)
@@ -267,7 +268,7 @@ class TripAIService():
 
         return intent
 
-    def _extract_exercise_intent(self, query: str, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None) -> dict:
+    def _extract_exercise_intent(self, query: str, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None, user_id: int = None) -> dict:
         """提取运动意图（简化版：经纬度优先 + 规则校验兜底）。"""
         calories_info = f"\n用户今日已摄入卡路里：{calories_intake:.1f} kcal"
         from datetime import datetime
@@ -358,6 +359,7 @@ class TripAIService():
                         input_summary=query,
                         success=True,
                         latency_ms=_intent_latency,
+                        user_id=user_id,
                         output_summary=f"destination={intent.get('destination')}, calories_target={intent.get('calories_target')}",
                     )
                     return intent
@@ -375,6 +377,7 @@ class TripAIService():
                 input_summary=query,
                 success=False,
                 latency_ms=_intent_latency,
+                user_id=user_id,
                 error_message=str(e),
             )
             print(f"提取运动意图失败: {str(e)}")
@@ -383,7 +386,7 @@ class TripAIService():
             fallback_intent["destination"] = stable_destination
             return fallback_intent
 
-    def _generate_exercise_plan(self, intent: dict, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None, query: str = "") -> dict:
+    def _generate_exercise_plan(self, intent: dict, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None, query: str = "", user_id: int = None) -> dict:
         """生成运动计划"""
         geo_info = intent.get("geo_info") if isinstance(intent.get("geo_info"), dict) else None
         destination = intent.get("destination") or self._destination_from_geo_info(geo_info) or "运动场所"
@@ -600,6 +603,7 @@ class TripAIService():
                         input_summary=query[:200] if query else destination,
                         success=True,
                         latency_ms=_plan_latency,
+                        user_id=user_id,
                         output_summary=f"title={trip_data.get('title')}, items={len(trip_data.get('items', []))}",
                     )
 
@@ -618,6 +622,7 @@ class TripAIService():
                 input_summary=query[:200] if query else destination,
                 success=False,
                 latency_ms=_plan_latency,
+                user_id=user_id,
                 error_message=str(e),
             )
             print(f"生成运动计划失败: {str(e)}")

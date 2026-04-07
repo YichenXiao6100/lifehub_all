@@ -135,6 +135,7 @@ def _tool_generate_trip_data(
     preferences: Dict[str, Any],
     calories_intake: float,
     user_location: Optional[Dict[str, float]],
+    user_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     print(f"[Agent工具] 正在执行【AI生成行程数据】 query='{query}' 已摄入={calories_intake:.0f}kcal")
     result = ai_service.generate_trip(
@@ -142,6 +143,7 @@ def _tool_generate_trip_data(
         preferences=preferences,
         calories_intake=calories_intake,
         user_location=user_location,
+        user_id=user_id,
     )
     items_count = len(result.get("items", []))
     print(f"[Agent工具] 【AI生成行程数据】完成 生成行程项{items_count}个 标题='{result.get('title')}'")
@@ -269,6 +271,7 @@ def _generate_trip_legacy(db: Session, request: GenerateTripRequest) -> Generate
         preferences=context["preferences"],
         calories_intake=total_calories_intake,
         user_location=context["user_location"],
+        user_id=request.userId,
     )
     response = _tool_persist_trip(
         db=db,

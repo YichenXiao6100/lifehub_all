@@ -32,13 +32,17 @@ router = APIRouter(prefix="/api/food", tags=["食物分析"])
 
 
 @router.post("/analyze", response_model=FoodResponse)
-async def analyze_food(request: FoodRequest):
+async def analyze_food(
+    request: FoodRequest,
+    current_user = Depends(get_current_user_optional),
+):
     """
     分析菜品营养成分
 
     - **food_name**: 菜品名称
     """
-    return food_service.analyze_food(request)
+    user_id = current_user.id if current_user else None
+    return food_service.analyze_food(request, user_id=user_id)
 
 
 @router.post("/recognize", response_model=RecognizeMenuResponse)

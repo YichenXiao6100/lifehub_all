@@ -73,7 +73,7 @@ class FoodAIService():
         self.geocoder = None
 
 
-    def analyze_food_nutrition(self, food_name: str) -> dict:
+    def analyze_food_nutrition(self, food_name: str, user_id: Optional[int] = None) -> dict:
         """
         分析菜品营养成分（使用豆包AI + RAG检索增强）
 
@@ -82,6 +82,7 @@ class FoodAIService():
 
         Args:
             food_name: 菜品名称
+            user_id: 用户ID（用于AI调用日志）
 
         Returns:
             包含营养数据的字典
@@ -104,9 +105,9 @@ class FoodAIService():
             print(f"警告: RAG检索失败，将仅使用LLM分析: {e}")
             rag_context = ""
 
-        return self._analyze_food_nutrition_with_ark(food_name, rag_context=rag_context)
+        return self._analyze_food_nutrition_with_ark(food_name, rag_context=rag_context, user_id=user_id)
 
-    def _analyze_food_nutrition_with_ark(self, food_name: str, rag_context: str = "") -> dict:
+    def _analyze_food_nutrition_with_ark(self, food_name: str, rag_context: str = "", user_id: Optional[int] = None) -> dict:
         """使用豆包AI分析菜品营养（Phase 38: 支持RAG上下文注入）"""
         prompt = self._build_nutrition_prompt(food_name, rag_context=rag_context)
 
@@ -158,6 +159,7 @@ class FoodAIService():
                     input_summary=food_name,
                     success=True,
                     latency_ms=latency_ms,
+                    user_id=user_id,
                     output_summary=f"calories={result.get('calories')}, protein={result.get('protein')}",
                 )
                 return result
@@ -173,6 +175,7 @@ class FoodAIService():
                 input_summary=food_name,
                 success=False,
                 latency_ms=latency_ms,
+                user_id=user_id,
                 error_message=str(e),
             )
             print(f"豆包AI调用失败: {str(e)}")
@@ -311,13 +314,14 @@ class FoodAIService():
         }
 
 
-    def recognize_menu_image(self, image_file, health_goal: Optional[str] = None) -> List[dict]:
+    def recognize_menu_image(self, image_file, health_goal: Optional[str] = None, user_id: Optional[int] = None) -> List[dict]:
         """
         识别菜单图片中的菜品
 
         Args:
             image_file: 图片文件对象
             health_goal: 用户健康目标（用于生成推荐理由）
+            user_id: 用户ID（用于AI调用日志）
 
         Returns:
             菜品列表，每个菜品包含营养数据和推荐信息
@@ -343,7 +347,7 @@ class FoodAIService():
                 """处理单个菜品：分析营养并生成推荐"""
                 try:
                     # 获取营养数据
-                    nutrition_data = self.analyze_food_nutrition(dish_name)
+                    nutrition_data = self.analyze_food_nutrition(dish_name, user_id=user_id)
 
                     # 根据健康目标生成推荐理由
                     is_recommended, reason = self._generate_recommendation(
@@ -590,7 +594,7 @@ class FoodAIService():
         if not self.ark_client:
             raise ValueError("豆包AI未初始化，请检查ARK_API_KEY环境变量")
 
-        return self._extract_before_meal_features_with_ark(image_base64)
+        return self._extract_before_meal_features_with_ark(image_base64, user_id=user_id)
 
     def _extract_before_meal_features_with_ark(self, image_base64: str) -> dict:
         """使用豆包AI从餐前图片提取特征（Phase 57: 支持模板服务）"""

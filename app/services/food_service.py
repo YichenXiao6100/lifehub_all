@@ -57,9 +57,9 @@ def ensure_upload_dir() -> str:
     return UPLOAD_DIR
 
 
-def analyze_food(request: FoodRequest) -> FoodResponse:
+def analyze_food(request: FoodRequest, user_id: Optional[int] = None) -> FoodResponse:
     try:
-        nutrition_data = ai_service.analyze_food_nutrition(request.food_name)
+        nutrition_data = ai_service.analyze_food_nutrition(request.food_name, user_id=user_id)
         food_data = FoodData(**nutrition_data)
         return FoodResponse(success=True, message="分析成功", data=food_data)
     except ValueError as e:
@@ -88,7 +88,7 @@ def recognize_menu(
             except ValueError:
                 pass
 
-        dishes = ai_service.recognize_menu_image(image.file, health_goal)
+        dishes = ai_service.recognize_menu_image(image.file, health_goal, user_id=user_id_int)
 
         if user_id_int:
             try:
@@ -200,7 +200,7 @@ async def upload_before_meal_image(
         image_base64 = base64.b64encode(image_bytes).decode("utf-8")
 
         try:
-            before_features = ai_service.extract_before_meal_features(image_base64)
+            before_features = ai_service.extract_before_meal_features(image_base64, user_id=user_id)
         except Exception as ai_error:
             print(f"AI特征提取失败，使用默认值: {str(ai_error)}")
             before_features = {
