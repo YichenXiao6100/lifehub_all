@@ -23,7 +23,9 @@ val configuredBaseUrl =
         ?: localProperties.getProperty("BASE_URL")
         ?: "http://10.0.2.2:8000/"
 
-val normalizedBaseUrl = configuredBaseUrl.trim().ifBlank { "http://10.0.2.2:8000/" }
+// 清洗本地配置：允许用户在 local.properties 里误写引号，统一去掉。
+val sanitizedBaseUrl = configuredBaseUrl.trim().removeSurrounding("\"")
+val normalizedBaseUrl = sanitizedBaseUrl.ifBlank { "http://10.0.2.2:8000/" }
     .let { if (it.endsWith("/")) it else "$it/" }
 
 android {

@@ -687,7 +687,7 @@ private fun ActionButtons(
         ) {
             Icon(Icons.Default.Save, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("保存记录")
+            Text("添加饮食记录")
         }
 
         if (onNewComparison != null) {

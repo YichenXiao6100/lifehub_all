@@ -149,7 +149,6 @@ fun ProfilePage(
                     )
                 }
             }
-            Text("编辑", color = Color(0xFFA0ADBA), fontSize = 13.sp)
         }
 
         Spacer(modifier = Modifier.height(18.dp))

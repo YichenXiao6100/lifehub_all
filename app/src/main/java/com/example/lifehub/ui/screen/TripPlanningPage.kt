@@ -132,6 +132,7 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
     var inputText by remember { mutableStateOf("") }
     var pendingDeleteSessionId by remember { mutableStateOf<Int?>(null) }
     var showSessionSheet by remember { mutableStateOf(false) }
+    var showLocationWarning by remember { mutableStateOf(false) }
 
     val sessions = (chatSessionsState as? ChatSessionsState.Success)?.sessions ?: emptyList()
     val remoteMessages = (chatMessagesState as? ChatMessagesState.Success)?.messages ?: emptyList()
@@ -146,6 +147,13 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
         if (isLoggedIn && userId != null) {
             tripViewModel.getRecentTrips(userId, 5)
             tripViewModel.loadChatSessions(userId)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // 页面加载时自动请求位置权限
+        if (!locationPermissionsState.allPermissionsGranted && !locationPermissionsState.shouldShowRationale) {
+            locationPermissionsState.launchMultiplePermissionRequest()
         }
     }
 
@@ -167,6 +175,11 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
 
     fun submitPrompt() {
         if (inputText.isBlank() || userId == null) return
+        // 检查经纬度是否获取成功
+        if (userLocation == null) {
+            showLocationWarning = true
+            return
+        }
         val prompt = inputText.trim()
         inputText = ""
         tripViewModel.sendChatPrompt(
@@ -386,6 +399,30 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteSessionId = null }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    if (showLocationWarning) {
+        AlertDialog(
+            onDismissRequest = { showLocationWarning = false },
+            title = { Text("📍 位置服务提醒") },
+            text = { Text("未能获取到您的位置信息，无法生成针对性的运动计划。请检查：\n\n• 是否授予了位置权限？\n• 设备定位是否已开启？\n\n为了获得更好的体验，请重新尝试授予权限。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLocationWarning = false
+                    // 主动请求权限
+                    if (!locationPermissionsState.allPermissionsGranted) {
+                        locationPermissionsState.launchMultiplePermissionRequest()
+                    }
+                }) {
+                    Text("去授权")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationWarning = false }) {
                     Text("取消")
                 }
             }
