@@ -54,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.example.lifehub.data.ExerciseHistoryState
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
 import com.example.lifehub.viewmodel.DietRecordsState
+import com.example.lifehub.viewmodel.ExerciseViewModel
 import com.example.lifehub.viewmodel.FoodViewModel
 import com.example.lifehub.viewmodel.TripListState
 import com.example.lifehub.viewmodel.TripViewModel
@@ -68,7 +70,8 @@ fun ProfilePage(
         navController: NavController,
         viewModel: UserViewModel = viewModel(),
         tripViewModel: TripViewModel = viewModel(),
-        foodViewModel: FoodViewModel = viewModel()
+    foodViewModel: FoodViewModel = viewModel(),
+    exerciseViewModel: ExerciseViewModel = viewModel()
 ) {
     val context = LocalContext.current
     UserSession.init(context)
@@ -80,19 +83,30 @@ fun ProfilePage(
     val preferencesState by viewModel.userPreferencesState.collectAsState()
     val tripListState by tripViewModel.tripListState.collectAsState()
     val dietRecordsState by foodViewModel.dietRecordsState.collectAsState()
+    val exerciseHistoryState by exerciseViewModel.historyState.collectAsState()
 
-    LaunchedEffect(userId) {
-        if (userId != null) {
-            viewModel.getUserPreferences(userId)
-            tripViewModel.getTripList(userId)
-            foodViewModel.getDietRecords(userId)
+    // 确保在组件挂载时加载数据，使用 Unit 作为 key 确保只执行一次
+    LaunchedEffect(Unit) {
+        val currentUserId = UserSession.getUserId()
+        if (currentUserId != null && currentUserId > 0) {
+            viewModel.getUserPreferences(currentUserId)
+            tripViewModel.getTripList(currentUserId)
+            foodViewModel.getDietRecords(currentUserId)
+            exerciseViewModel.loadExerciseHistory(userId = currentUserId, limit = 50)
         }
     }
 
     val weight =
             (preferencesState as? UserPreferencesState.Success)?.data?.weight?.toInt()?.toString()
                     ?: "0"
-    val runMinutes = "0"
+
+    // 统计运动记录数量，与饮食记录逻辑一致
+    val exerciseRecordCount =
+            when (val state = exerciseHistoryState) {
+                is ExerciseHistoryState.Success -> state.records.size
+                else -> 0
+            }
+
     val calories =
             when (val state = dietRecordsState) {
                 is DietRecordsState.Success -> state.records.values.flatten().sumOf { it.calories }.toInt().toString()
@@ -165,7 +179,7 @@ fun ProfilePage(
             )
             DataStatCard(
                 "运动时长/分钟",
-                runMinutes,
+                exerciseRecordCount.toString(),
                 Icons.Default.RunCircle,
                 Color(0xFF76A9FF),
                 onClick = { navController.navigate(Screen.ExerciseHistory.route) }

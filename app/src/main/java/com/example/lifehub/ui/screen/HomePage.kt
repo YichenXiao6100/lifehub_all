@@ -27,15 +27,21 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +66,10 @@ fun HomePage(
         tripViewModel: TripViewModel = viewModel(),
         foodViewModel: FoodViewModel = viewModel()
 ) {
+    var showCalendarDialog by remember { mutableStateOf(false) }
+    var showQuickActionsDialog by remember { mutableStateOf(false) }
+    var showNotificationsDialog by remember { mutableStateOf(false) }
+
     val isLoggedIn =
             try {
                 UserSession.isLoggedIn()
@@ -116,9 +126,9 @@ fun HomePage(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HeaderCircleIcon(Icons.Default.CalendarMonth)
-                HeaderCircleIcon(Icons.Default.GridView)
-                HeaderCircleIcon(Icons.Default.Notifications)
+                HeaderCircleIcon(Icons.Default.CalendarMonth) { showCalendarDialog = true }
+                HeaderCircleIcon(Icons.Default.GridView) { showQuickActionsDialog = true }
+                HeaderCircleIcon(Icons.Default.Notifications) { showNotificationsDialog = true }
             }
         }
 
@@ -254,11 +264,98 @@ fun HomePage(
 
         Spacer(modifier = Modifier.height(88.dp))
     }
+
+    if (showCalendarDialog) {
+        AlertDialog(
+                onDismissRequest = { showCalendarDialog = false },
+                title = { Text("今日行程") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("日期：$todayDate")
+                        Text("今日饮食摄入：${totalCalories.toInt()} 千卡")
+                        Text("剩余热量：${remainingCalories.toInt()} 千卡")
+                    }
+                },
+                confirmButton = {
+                    Button(
+                            onClick = {
+                                showCalendarDialog = false
+                                navController.navigate(Screen.Stats.route)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF28B8C7))
+                    ) {
+                        Text("查看热量分析")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCalendarDialog = false }) {
+                        Text("关闭")
+                    }
+                }
+        )
+    }
+
+    if (showQuickActionsDialog) {
+        AlertDialog(
+                onDismissRequest = { showQuickActionsDialog = false },
+                title = { Text("快捷入口") },
+                text = { Text("你可以快速进入常用功能。") },
+                confirmButton = {
+                    Button(
+                            onClick = {
+                                showQuickActionsDialog = false
+                                navController.navigate(Screen.TripPlanning.route)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF28B8C7))
+                    ) {
+                        Text("去 AI 运动")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showQuickActionsDialog = false }) {
+                        Text("取消")
+                    }
+                }
+        )
+    }
+
+    if (showNotificationsDialog) {
+        AlertDialog(
+                onDismissRequest = { showNotificationsDialog = false },
+                title = { Text("提醒") },
+                text = {
+                    val recentTripText =
+                            when (val state = homeTripsState) {
+                                is HomeTripsState.Success -> {
+                                    if (state.trips.isEmpty()) "你还没有运动计划，建议先生成一个。"
+                                    else "你有 ${state.trips.size} 条最近计划，记得按时完成。"
+                                }
+                                else -> "暂无新的提醒。"
+                            }
+                    Text(recentTripText)
+                },
+                confirmButton = {
+                    Button(
+                            onClick = { showNotificationsDialog = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF28B8C7))
+                    ) {
+                        Text("知道了")
+                    }
+                }
+        )
+    }
 }
 
 @Composable
-private fun HeaderCircleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Surface(shape = CircleShape, color = Color(0xFFE9EEF2), modifier = Modifier.size(34.dp)) {
+private fun HeaderCircleIcon(
+        icon: androidx.compose.ui.graphics.vector.ImageVector,
+        onClick: () -> Unit
+) {
+    Surface(
+            shape = CircleShape,
+            color = Color(0xFFE9EEF2),
+            modifier = Modifier.size(34.dp).clickable(onClick = onClick)
+    ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = Color(0xFF4D5B68), modifier = Modifier.size(18.dp))
         }

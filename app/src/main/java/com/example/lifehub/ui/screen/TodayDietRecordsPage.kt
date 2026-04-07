@@ -541,24 +541,53 @@ fun EditDietRecordDialog(
             Column(
                     modifier = Modifier.padding(20.dp)
             ) {
-                Text(
-                        text = "编辑饮食记录",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                )
+                Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = ForestGreenLight.copy(alpha = 0.18f),
+                        modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Text(
+                                text = "编辑饮食记录",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                                text = "调整菜品名称、营养成分和餐次",
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                        )
+                    }
+                }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 OutlinedTextField(
                         value = foodName,
                         onValueChange = { foodName = it },
                         label = { Text("菜品名称") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = ForestGreen,
+                                unfocusedBorderColor = ForestGreenLight.copy(alpha = 0.45f),
+                                focusedLabelColor = ForestGreen,
+                                unfocusedLabelColor = TextSecondary
+                        )
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                        text = "营养成分",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -570,7 +599,12 @@ fun EditDietRecordDialog(
                             label = { Text("热量(千卡)") },
                             modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = ForestGreen,
+                                    unfocusedBorderColor = ForestGreenLight.copy(alpha = 0.45f)
+                            )
                     )
                     OutlinedTextField(
                             value = protein,
@@ -578,11 +612,16 @@ fun EditDietRecordDialog(
                             label = { Text("蛋白质(g)") },
                             modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = ForestGreen,
+                                    unfocusedBorderColor = ForestGreenLight.copy(alpha = 0.45f)
+                            )
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -594,7 +633,12 @@ fun EditDietRecordDialog(
                             label = { Text("脂肪(g)") },
                             modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = ForestGreen,
+                                    unfocusedBorderColor = ForestGreenLight.copy(alpha = 0.45f)
+                            )
                     )
                     OutlinedTextField(
                             value = carbs,
@@ -602,15 +646,21 @@ fun EditDietRecordDialog(
                             label = { Text("碳水(g)") },
                             modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = ForestGreen,
+                                    unfocusedBorderColor = ForestGreenLight.copy(alpha = 0.45f)
+                            )
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
                         text = "餐次",
                         fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
                         color = TextSecondary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -620,22 +670,32 @@ fun EditDietRecordDialog(
                 ) {
                     mealTypes.forEach { (value, label) ->
                         FilterChip(
-                                selected = selectedMealType == value ||
-                                        selectedMealType == label,
+                                selected = selectedMealType == value || selectedMealType == label,
                                 onClick = { selectedMealType = value },
-                                label = { Text(label, fontSize = 12.sp) },
-                                modifier = Modifier.weight(1f)
+                                label = { Text(label, fontSize = 10.sp) },
+                                modifier = Modifier.weight(1f),
+                                colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ForestGreenLight.copy(alpha = 0.35f),
+                                        selectedLabelColor = ForestGreenDark
+                                )
                         )
                     }
                 }
 
                 if (errorMessage != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                            text = errorMessage,
-                            fontSize = 13.sp,
-                            color = ErrorRed
-                    )
+                    Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ErrorRed.copy(alpha = 0.1f),
+                            modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                                text = errorMessage,
+                                fontSize = 13.sp,
+                                color = ErrorRed,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -646,8 +706,9 @@ fun EditDietRecordDialog(
                 ) {
                     OutlinedButton(
                             onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                            enabled = !isLoading
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            enabled = !isLoading,
+                            shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("取消")
                     }
@@ -659,8 +720,9 @@ fun EditDietRecordDialog(
                                 val carbsValue = carbs.toDoubleOrNull() ?: record.carbs
                                 onConfirm(foodName, caloriesValue, proteinValue, fatValue, carbsValue, selectedMealType)
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).height(46.dp),
                             enabled = !isLoading && foodName.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
                     ) {
                         if (isLoading) {
