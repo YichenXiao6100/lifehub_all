@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 import os
 import logging
+import asyncio
 
 # 导入数据脱敏中间件
 
@@ -25,6 +26,28 @@ from app.routers import discovery as discovery_router
 
 # 导入数据库
 from app.database import check_db_connection, init_db
+from app.services import discovery_service
+
+logger = logging.getLogger(__name__)
+
+
+async def _background_refresh_discovery_cache():
+    """
+    后台定时任务：每60秒刷新一次发现页缓存
+    不阻塞其他API请求，即使网络超时也不会中断服务
+    """
+    await asyncio.sleep(10)  # 启动10秒后开始首次刷新（等待应用完全启动）
+
+    while True:
+        try:
+            logger.info("开始后台刷新发现页缓存...")
+            await discovery_service.refresh_discovery_sources_async()
+            logger.info("发现页缓存刷新完成")
+        except Exception as e:
+            logger.error("后台刷新发现页缓存失败: %s", str(e))
+
+        # 每60秒刷新一次
+        await asyncio.sleep(60)
 
 
 @asynccontextmanager
@@ -47,9 +70,23 @@ async def lifespan(app: FastAPI):
     else:
         print("⚠️  警告：数据库连接失败，请检查配置")
 
+    # 启动后台任务：定期刷新发现页缓存
+    try:
+        background_task = asyncio.create_task(_background_refresh_discovery_cache())
+        print("✅ 后台发现页缓存刷新任务已启动")
+    except Exception as e:
+        print(f"⚠️  后台任务启动失败: {e}")
+        background_task = None
+
     yield  # 应用运行期间
 
     # 关闭时执行（如果需要清理资源，在这里添加）
+    if background_task:
+        background_task.cancel()
+        try:
+            await background_task
+        except asyncio.CancelledError:
+            pass
     print("🛑 应用关闭中...")
 
 

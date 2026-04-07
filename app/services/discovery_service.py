@@ -1,8 +1,11 @@
 """
 发现功能服务：聚合适合老年人的健康推文/资讯
+
+策略：API总是返回缓存数据（高效），后台异步更新缓存，避免阻塞其他请求。
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import hashlib
 import logging
@@ -256,7 +259,7 @@ def _fetch_source(source: _FeedSource) -> list[DiscoveryArticleSummary]:
     try:
         resp = requests.get(
             source.url,
-            timeout=8,
+            timeout=4,  # 减少到4秒，避免长时间阻塞
             headers={
                 "User-Agent": "LifeHub/1.0 (+https://example.com)",
                 "Accept": "application/rss+xml,application/xml,text/xml,text/html;q=0.9,*/*;q=0.8",
@@ -270,6 +273,9 @@ def _fetch_source(source: _FeedSource) -> list[DiscoveryArticleSummary]:
             return _parse_feed_xml(page_text, source)
         except Exception:
             return _parse_html_article_list(page_text, source)
+    except requests.Timeout:
+        logger.warning("抓取来源超时: %s", source.url)
+        return []
     except Exception as e:
         logger.warning("抓取来源异常: %s, error=%s", source.url, str(e))
         return []
@@ -353,6 +359,14 @@ def get_discovery_list(
     offset: int = 0,
     keyword: str | None = None,
 ) -> DiscoveryListResponse:
+    """
+    获取发现页文章列表（从缓存返回，无阻塞）
+
+    策略：
+    1. 优先返回本地缓存（快速响应，不阻塞）
+    2. 如果没有缓存，返回回退数据（fallback）
+    3. 后台异步更新缓存（不在此函数中）
+    """
     if limit <= 0:
         limit = 10
     if limit > 50:
@@ -360,19 +374,13 @@ def get_discovery_list(
     if offset < 0:
         offset = 0
 
-    all_items: list[DiscoveryArticleSummary] = []
-    for source in FEED_SOURCES:
-        all_items.extend(_fetch_source(source))
+    # 优先使用缓存（快速路径）
+    all_items = _load_cached_articles()
 
+    # 如果没有缓存，使用回退数据
     if not all_items:
-        cached_items = _load_cached_articles()
-        if cached_items:
-            logger.info("发现页使用本地缓存，数量=%s", len(cached_items))
-            all_items = cached_items
-        else:
-            all_items = _fallback_articles()
-    else:
-        _save_cached_articles(all_items)
+        logger.info("发现页无缓存，使用回退数据")
+        all_items = _fallback_articles()
 
     all_items = _sort_articles(all_items)
 
@@ -452,3 +460,59 @@ def refresh_discovery_sources() -> dict[str, Any]:
         "fetched_count": total,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+async def refresh_discovery_sources_async() -> dict[str, Any]:
+    """
+    后台异步刷新缓存（由定时任务或后台任务调用，不阻塞API请求）
+
+    使用异步+多线程来并行抓取多个源，加快速度
+    """
+    import concurrent.futures
+
+    def fetch_with_timeout(source: _FeedSource) -> tuple[_FeedSource, list[DiscoveryArticleSummary]]:
+        """单个源的抓取，带异常处理"""
+        try:
+            items = _fetch_source(source)
+            logger.info("异步抓取成功: %s, 数量=%s", source.name, len(items))
+            return source, items
+        except Exception as e:
+            logger.error("异步抓取异常: %s, error=%s", source.name, str(e))
+            return source, []
+
+    try:
+        # 使用线程池并行抓取多个源（最多3并发，避免过多连接）
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
+            tasks = [executor.submit(fetch_with_timeout, source) for source in FEED_SOURCES]
+            results = [task.result(timeout=15) for task in concurrent.futures.as_completed(tasks, timeout=20)]
+
+        fetched_items: list[DiscoveryArticleSummary] = []
+        successful_sources = 0
+
+        for source, items in results:
+            if items:
+                successful_sources += 1
+                fetched_items.extend(items)
+
+        # 如果至少成功抓取了一个源，更新缓存
+        if fetched_items:
+            _save_cached_articles(fetched_items)
+            logger.info("后台异步抓取完成: 成功源数=%s, 文章总数=%s", successful_sources, len(fetched_items))
+        else:
+            logger.warning("后台异步抓取：所有源均失败或无内容")
+
+        return {
+            "source_count": len(FEED_SOURCES),
+            "successful_sources": successful_sources,
+            "fetched_count": len(fetched_items),
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+        }
+    except Exception as e:
+        logger.error("后台异步抓取异常: %s", str(e))
+        return {
+            "source_count": len(FEED_SOURCES),
+            "successful_sources": 0,
+            "fetched_count": 0,
+            "error": str(e),
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+        }
