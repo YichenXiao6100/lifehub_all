@@ -145,6 +145,7 @@ dependencies {
     // Room - Phase 34: 本地离线存储
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
+    implementation(libs.androidx.material3)
     ksp(libs.room.compiler)
 
     // Health Connect - Phase 44: 健康数据读写

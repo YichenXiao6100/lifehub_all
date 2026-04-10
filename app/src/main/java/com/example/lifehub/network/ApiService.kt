@@ -211,6 +211,12 @@ interface ApiService {
                 @Body request: UpdatePreferencesRequest
         ): UserPreferencesResponse
 
+        @Multipart
+        @POST("/api/user/avatar")
+        suspend fun uploadUserAvatar(
+                @Part image: MultipartBody.Part
+        ): AvatarUploadResponse
+
         /**
          * 获取饮食历史记录 GET /api/user/diet-history
          * @param userId 用户ID
@@ -561,4 +567,22 @@ interface ApiService {
         suspend fun refreshArticles(
                 @Body request: RefreshArticlesRequest
         ): RefreshArticlesResponse
+
+        @GET("/api/discovery/favorites")
+        suspend fun getFavoriteArticles(): FavoriteArticleListResponse
+
+        @POST("/api/discovery/favorites")
+        suspend fun addFavoriteArticle(
+                @Body request: FavoriteArticleRequest
+        ): FavoriteToggleResponse
+
+        @DELETE("/api/discovery/favorites/{article_id}")
+        suspend fun removeFavoriteArticle(
+                @Path("article_id") articleId: String
+        ): FavoriteToggleResponse
+
+        @GET("/api/discovery/favorites/{article_id}/check")
+        suspend fun checkFavoriteArticle(
+                @Path("article_id") articleId: String
+        ): FavoriteToggleResponse
 }

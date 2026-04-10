@@ -85,7 +85,7 @@ fun DietCenterPage(navController: NavController) {
                         title = "热量分析",
                         desc = "智能捕捉\n能量波动",
                         containerColor = Color(0xFFFF7043),
-                        onClick = { navController.navigate(Screen.NutritionDetail.route) }
+                        onClick = { navController.navigate(Screen.Stats.route) }
                     )
                 }
 

@@ -72,6 +72,9 @@ sealed class Screen(val route: String) {
     // Phase 42: 个性化菜品推荐
     object Recommendation : Screen("recommendation")
 
+    // 我的收藏
+    object Favorites : Screen("favorites")
+
     // Phase 48: 健康目标达成情况
     object GoalProgress : Screen("goal_progress")
 

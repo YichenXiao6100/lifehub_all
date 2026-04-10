@@ -68,11 +68,10 @@ fun RecommendationPage(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        "智能推荐",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    )
+                    Column {
+                        Text("智能推荐", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text("根据今日目标给你更合适的选择", fontSize = 12.sp, color = TextSecondary)
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
@@ -91,9 +90,9 @@ fun RecommendationPage(
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            BackgroundGradientStart,
-                            BackgroundBeige,
-                            BackgroundGradientEnd.copy(alpha = 0.3f)
+                            Color(0xFFF1FBF6),
+                            Color(0xFFF7FCFA),
+                            Color.White
                         )
                     )
                 )
@@ -110,6 +109,20 @@ fun RecommendationPage(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = ForestGreen.copy(alpha = 0.08f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Text("今日饮食建议", fontWeight = FontWeight.SemiBold, color = ForestGreenDark)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("优先高蛋白与高纤维，控制总热量更轻松。", fontSize = 12.sp, color = TextSecondary)
+                            }
+                        }
+                    }
+
                     // 餐次选择器
                     item {
                         MealTypeSelector(
@@ -217,7 +230,7 @@ private fun MealTypeSelector(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = ForestGreen,
+                    selectedContainerColor = ForestGreen.copy(alpha = 0.88f),
                     selectedLabelColor = Color.White,
                     containerColor = Color.White,
                     labelColor = TextSecondary
@@ -246,7 +259,7 @@ private fun RecommendationSummaryCard(
         modifier = Modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 8.dp,
+                elevation = 6.dp,
                 shape = RoundedCornerShape(16.dp),
                 ambientColor = ForestGreen.copy(alpha = 0.1f)
             ),
@@ -260,7 +273,6 @@ private fun RecommendationSummaryCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 健康目标
             Column {
                 Text(
                     text = "当前目标",
@@ -285,7 +297,6 @@ private fun RecommendationSummaryCard(
                 }
             }
 
-            // 剩余热量
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "剩余热量",
@@ -301,7 +312,6 @@ private fun RecommendationSummaryCard(
                 )
             }
 
-            // 推荐数量
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "已推荐",
@@ -327,7 +337,7 @@ private fun RecommendationFoodCard(food: RecommendedFood) {
         modifier = Modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 6.dp,
+                elevation = 5.dp,
                 shape = RoundedCornerShape(16.dp),
                 ambientColor = ForestGreen.copy(alpha = 0.08f)
             ),
@@ -339,7 +349,6 @@ private fun RecommendationFoodCard(food: RecommendedFood) {
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // 菜品名称 + 评分
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -355,7 +364,6 @@ private fun RecommendationFoodCard(food: RecommendedFood) {
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                // 评分徽章
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = when {
@@ -380,7 +388,6 @@ private fun RecommendationFoodCard(food: RecommendedFood) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 标签
             if (food.tags.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -403,7 +410,6 @@ private fun RecommendationFoodCard(food: RecommendedFood) {
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // 营养数据行
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -436,7 +442,6 @@ private fun RecommendationFoodCard(food: RecommendedFood) {
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 推荐理由
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = ForestGreenLight.copy(alpha = 0.1f)

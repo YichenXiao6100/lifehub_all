@@ -160,7 +160,14 @@ data class UserPreferencesData(
         @SerializedName("weight") val weight: Double? = null,
         @SerializedName("height") val height: Double? = null,
         @SerializedName("age") val age: Int? = null,
-        @SerializedName("gender") val gender: String? = null
+        @SerializedName("gender") val gender: String? = null,
+        @SerializedName("avatarUrl") val avatarUrl: String? = null
+)
+
+data class AvatarUploadResponse(
+        @SerializedName("code") val code: Int,
+        @SerializedName("message") val message: String?,
+        @SerializedName("data") val data: UserPreferencesData?
 )
 
 // UserRegistrationRequest.kt

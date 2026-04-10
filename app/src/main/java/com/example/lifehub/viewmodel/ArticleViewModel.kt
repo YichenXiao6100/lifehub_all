@@ -27,6 +27,13 @@ class ArticleViewModel : ViewModel() {
     private val _refreshState = MutableStateFlow<RefreshState>(RefreshState.Idle)
     val refreshState: StateFlow<RefreshState> = _refreshState.asStateFlow()
 
+    // 收藏状态
+    private val _favoriteArticleIds = MutableStateFlow<Set<String>>(emptySet())
+    val favoriteArticleIds: StateFlow<Set<String>> = _favoriteArticleIds.asStateFlow()
+
+    private val _favoriteListState = MutableStateFlow<FavoriteListState>(FavoriteListState.Idle)
+    val favoriteListState: StateFlow<FavoriteListState> = _favoriteListState.asStateFlow()
+
     // 分页信息
     private val _currentOffset = MutableStateFlow(0)
     private val _currentKeyword = MutableStateFlow<String?>(null)
@@ -162,6 +169,56 @@ class ArticleViewModel : ViewModel() {
     fun resetArticleListState() {
         _articleListState.value = ArticleListState.Idle
     }
+
+    fun loadFavorites() {
+        viewModelScope.launch {
+            _favoriteListState.value = FavoriteListState.Loading
+            try {
+                val response = apiService.getFavoriteArticles()
+                if (response.code == 200 && response.data != null) {
+                    _favoriteListState.value = FavoriteListState.Success(response.data.items)
+                    _favoriteArticleIds.value = response.data.items.map { it.id }.toSet()
+                } else {
+                    _favoriteListState.value = FavoriteListState.Error(response.message ?: "获取收藏失败")
+                }
+            } catch (e: Exception) {
+                _favoriteListState.value = FavoriteListState.Error(e.message ?: "网络请求失败")
+            }
+        }
+    }
+
+    fun toggleFavorite(article: Article) {
+        viewModelScope.launch {
+            val isFavoriteNow = _favoriteArticleIds.value.contains(article.id)
+            try {
+                val response = if (isFavoriteNow) {
+                    apiService.removeFavoriteArticle(article.id)
+                } else {
+                    apiService.addFavoriteArticle(FavoriteArticleRequest(article))
+                }
+
+                if (response.code == 200) {
+                    val updated = _favoriteArticleIds.value.toMutableSet()
+                    if (response.data?.isFavorite == true) {
+                        updated.add(article.id)
+                    } else {
+                        updated.remove(article.id)
+                    }
+                    _favoriteArticleIds.value = updated
+
+                    // 同步刷新收藏列表页状态
+                    if (_favoriteListState.value is FavoriteListState.Success) {
+                        val listResp = apiService.getFavoriteArticles()
+                        if (listResp.code == 200 && listResp.data != null) {
+                            _favoriteListState.value = FavoriteListState.Success(listResp.data.items)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // 收藏失败不打断主流程
+            }
+        }
+    }
 }
 
 /** 文章列表状态 */
@@ -190,4 +247,11 @@ sealed class RefreshState {
     object Loading : RefreshState()
     data class Success(val fetchedCount: Int, val newCount: Int) : RefreshState()
     data class Error(val message: String) : RefreshState()
+}
+
+sealed class FavoriteListState {
+    object Idle : FavoriteListState()
+    object Loading : FavoriteListState()
+    data class Success(val items: List<FavoriteArticle>) : FavoriteListState()
+    data class Error(val message: String) : FavoriteListState()
 }

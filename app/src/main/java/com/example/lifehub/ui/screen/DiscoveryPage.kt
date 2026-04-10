@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -65,12 +67,13 @@ private val DiscoverAccentSoft = Color(0xFFE8EEF6)
 fun DiscoveryPage(navController: NavController, articleViewModel: ArticleViewModel = viewModel()) {
     val articleListState by articleViewModel.articleListState.collectAsState()
     val refreshState by articleViewModel.refreshState.collectAsState()
+    val favoriteArticleIds by articleViewModel.favoriteArticleIds.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
-    var isSearching by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         articleViewModel.getArticles(limit = 10, offset = 0, keyword = null, loadMore = false)
+        articleViewModel.loadFavorites()
     }
 
     Column(
@@ -235,6 +238,8 @@ fun DiscoveryPage(navController: NavController, articleViewModel: ArticleViewMod
                         items(state.items) { article ->
                             ArticleCard(
                                     article = article,
+                                    isFavorite = favoriteArticleIds.contains(article.id),
+                                    onToggleFavorite = { articleViewModel.toggleFavorite(article) },
                                     onClick = {
                                         navController.navigate(
                                                 Screen.ArticleDetail.createRoute(article.id)
@@ -309,7 +314,12 @@ fun DiscoveryPage(navController: NavController, articleViewModel: ArticleViewMod
 }
 
 @Composable
-private fun ArticleCard(article: Article, onClick: () -> Unit) {
+private fun ArticleCard(
+    article: Article,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onClick: () -> Unit
+) {
     Surface(
             shape = RoundedCornerShape(12.dp),
             color = Color.White,
@@ -358,6 +368,20 @@ private fun ArticleCard(article: Article, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 20.sp
             )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "收藏",
+                        tint = if (isFavorite) Color(0xFFE16B73) else DiscoverSub,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable { onToggleFavorite() }
+                    )
+                    }
 
             Spacer(modifier = Modifier.height(6.dp))
 

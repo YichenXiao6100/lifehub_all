@@ -1,5 +1,7 @@
 package com.example.lifehub.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
 
 /** 用户ViewModel - 管理用户相关的状态和API调用 */
 class UserViewModel : ViewModel() {
@@ -37,6 +42,10 @@ class UserViewModel : ViewModel() {
     // 注册状态
     private val _registerState = MutableStateFlow<RegisterState>(RegisterState.Idle)
     val registerState: StateFlow<RegisterState> = _registerState.asStateFlow()
+
+    // 头像上传状态
+    private val _avatarUploadState = MutableStateFlow<AvatarUploadState>(AvatarUploadState.Idle)
+    val avatarUploadState: StateFlow<AvatarUploadState> = _avatarUploadState.asStateFlow()
 
     // Phase 48: 健康目标达成率状态
     private val _goalProgressState = MutableStateFlow<GoalProgressState>(GoalProgressState.Idle)
@@ -368,6 +377,51 @@ class UserViewModel : ViewModel() {
             }
         }
     }
+
+    fun uploadAvatar(imageUri: Uri, context: Context) {
+        viewModelScope.launch {
+            _avatarUploadState.value = AvatarUploadState.Loading
+            try {
+                val inputStream = context.contentResolver.openInputStream(imageUri)
+                if (inputStream == null) {
+                    _avatarUploadState.value = AvatarUploadState.Error("无法读取头像文件")
+                    return@launch
+                }
+                val tempFile = kotlin.runCatching {
+                    val file = kotlin.io.path.createTempFile(prefix = "avatar_", suffix = ".jpg").toFile()
+                    file.outputStream().use { output -> inputStream.use { it.copyTo(output) } }
+                    file
+                }.getOrNull()
+
+                if (tempFile == null) {
+                    _avatarUploadState.value = AvatarUploadState.Error("头像文件处理失败")
+                    return@launch
+                }
+
+                // 根据文件后缀名确定正确的 MIME 类型
+                val mimeType = when {
+                    tempFile.name.endsWith(".png", ignoreCase = true) -> "image/png"
+                    tempFile.name.endsWith(".webp", ignoreCase = true) -> "image/webp"
+                    else -> "image/jpeg"  // 默认使用 jpeg
+                }
+                val body = tempFile.asRequestBody(mimeType.toMediaTypeOrNull())
+                val part = MultipartBody.Part.createFormData("image", tempFile.name, body)
+
+                val response = apiService.uploadUserAvatar(part)
+                tempFile.delete()
+
+                if (response.code == 200 && response.data != null) {
+                    _avatarUploadState.value = AvatarUploadState.Success(response.data)
+                    _userPreferencesState.value = UserPreferencesState.Success(response.data)
+                } else {
+                    _avatarUploadState.value = AvatarUploadState.Error(response.message ?: "头像上传失败")
+                }
+            } catch (e: Exception) {
+                _avatarUploadState.value = AvatarUploadState.Error(e.message ?: "头像上传失败")
+                Log.e("AvatarUpload", "上传头像异常", e)
+            }
+        }
+    }
 }
 
 /** 更新偏好状态 */
@@ -376,6 +430,13 @@ sealed class UpdatePreferencesState {
     object Loading : UpdatePreferencesState()
     object Success : UpdatePreferencesState()
     data class Error(val message: String) : UpdatePreferencesState()
+}
+
+sealed class AvatarUploadState {
+    object Idle : AvatarUploadState()
+    object Loading : AvatarUploadState()
+    data class Success(val data: UserPreferencesData) : AvatarUploadState()
+    data class Error(val message: String) : AvatarUploadState()
 }
 
 /** 饮食历史状态 */

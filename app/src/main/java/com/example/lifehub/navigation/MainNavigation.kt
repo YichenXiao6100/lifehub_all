@@ -323,6 +323,10 @@ fun MainNavigation() {
                 RecommendationPage(navController = navController)
             }
 
+            composable(Screen.Favorites.route) {
+                MyFavoritesPage(navController = navController)
+            }
+
             // Phase 48: 健康目标达成情况
             composable(Screen.GoalProgress.route) {
                 GoalProgressPage(navController = navController)

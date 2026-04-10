@@ -1,5 +1,7 @@
 package com.example.lifehub.ui.screen
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -50,10 +53,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.example.lifehub.data.ExerciseHistoryState
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
@@ -78,12 +83,22 @@ fun ProfilePage(
 
     val isLoggedIn = remember { UserSession.isLoggedIn() }
     val userId = remember { UserSession.getUserId() }
-    val nickname = remember { UserSession.getNickname() ?: "立即登录" }
+    val sessionNickname = remember { UserSession.getNickname() ?: "立即登录" }
 
     val preferencesState by viewModel.userPreferencesState.collectAsState()
     val tripListState by tripViewModel.tripListState.collectAsState()
     val dietRecordsState by foodViewModel.dietRecordsState.collectAsState()
     val exerciseHistoryState by exerciseViewModel.historyState.collectAsState()
+
+    val currentNickname = (preferencesState as? UserPreferencesState.Success)?.data?.nickname ?: sessionNickname
+    val avatarUrlRaw = (preferencesState as? UserPreferencesState.Success)?.data?.avatarUrl
+    val avatarUrl = com.example.lifehub.network.RetrofitClient.buildAbsoluteUrl(avatarUrlRaw)
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && isLoggedIn) {
+            viewModel.uploadAvatar(uri, context)
+        }
+    }
 
     // 确保在组件挂载时加载数据，使用 Unit 作为 key 确保只执行一次
     LaunchedEffect(Unit) {
@@ -142,13 +157,40 @@ fun ProfilePage(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = CircleShape, color = Color(0xFFE5ECF2), modifier = Modifier.size(62.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFFAAB6C2), modifier = Modifier.size(34.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable {
+                                if (isLoggedIn) {
+                                    avatarPicker.launch("image/*")
+                                } else {
+                                    navController.navigate(Screen.Login.route)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = avatarUrl,
+                                contentDescription = "头像",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            Text(
+                                text = (currentNickname.ifBlank { "知" }).take(1),
+                                color = Color(0xFF5C6B78),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 24.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
                 Column {
                     Text(
-                            text = if (isLoggedIn) (nickname.ifBlank { "知食慧动用户" }) else "立即登录",
+                            text = if (isLoggedIn) (currentNickname.ifBlank { "知食慧动用户" }) else "立即登录",
                             fontSize = 30.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF1F2A37),
@@ -229,6 +271,7 @@ fun ProfilePage(
                 when (item.title) {
                 // "个性装扮" -> navController.navigate(Screen.GoalProgress.route)
                 // "勋章" -> navController.navigate(Screen.GoalProgress.route)
+                "我的收藏" -> navController.navigate(Screen.Favorites.route)
                 "AI调用记录" -> navController.navigate(Screen.AiCallLog.route)
                 }
             }

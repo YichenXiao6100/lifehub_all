@@ -51,6 +51,14 @@ object RetrofitClient {
         return getFoodImageBaseUrl() + normalizedPath
     }
 
+    /** 拼接后端返回的通用相对路径（如 /api/user/avatar/xxx） */
+    fun buildAbsoluteUrl(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        if (path.startsWith("http://") || path.startsWith("https://")) return path
+        val normalizedPath = if (path.startsWith("/")) path else "/$path"
+        return normalizedBaseUrl.removeSuffix("/") + normalizedPath
+    }
+
     /**
      * Auth Token拦截器 - Phase 53
      * 自动从Keystore安全存储中读取Access Token，添加到请求头

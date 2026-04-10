@@ -74,3 +74,45 @@ data class RefreshData(
         @SerializedName("new_count") val newCount: Int = 0,
         @SerializedName("timestamp") val timestamp: String = ""
 )
+
+/** 收藏文章请求 */
+data class FavoriteArticleRequest(
+        @SerializedName("article") val article: Article
+)
+
+/** 收藏文章项 */
+data class FavoriteArticle(
+        @SerializedName("id") val id: String,
+        @SerializedName("title") val title: String,
+        @SerializedName("summary") val summary: String,
+        @SerializedName("cover_image") val coverImage: String?,
+        @SerializedName("source_name") val sourceName: String,
+        @SerializedName("source_url") val sourceUrl: String,
+        @SerializedName("article_url") val articleUrl: String,
+        @SerializedName("category") val category: String,
+        @SerializedName("tags") val tags: List<String> = emptyList(),
+        @SerializedName("publish_time") val publishTime: String,
+        @SerializedName("created_at") val createdAt: String
+)
+
+data class FavoriteArticleListData(
+        @SerializedName("items") val items: List<FavoriteArticle> = emptyList(),
+        @SerializedName("total") val total: Int = 0
+)
+
+data class FavoriteArticleListResponse(
+        @SerializedName("code") val code: Int,
+        @SerializedName("message") val message: String?,
+        @SerializedName("data") val data: FavoriteArticleListData?
+)
+
+data class FavoriteToggleData(
+        @SerializedName("article_id") val articleId: String,
+        @SerializedName("is_favorite") val isFavorite: Boolean
+)
+
+data class FavoriteToggleResponse(
+        @SerializedName("code") val code: Int,
+        @SerializedName("message") val message: String?,
+        @SerializedName("data") val data: FavoriteToggleData?
+)
