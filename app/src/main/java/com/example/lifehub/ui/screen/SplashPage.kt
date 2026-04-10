@@ -118,7 +118,7 @@ fun SplashPage(navController: NavController) {
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "银龄智护",
+                    text = "知食慧动",
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-1).sp,
@@ -135,7 +135,7 @@ fun SplashPage(navController: NavController) {
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Copyright © 2026 银龄智护",
+                text = "Copyright © 2026 知食慧动",
                 fontSize = 12.sp,
                 color = Color(0xFFA3AFBD)
             )

@@ -138,7 +138,7 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
     val remoteMessages = (chatMessagesState as? ChatMessagesState.Success)?.messages ?: emptyList()
     val currentSessionTitle = sessions.firstOrNull { it.id == currentChatSessionId }?.title ?: "会话列表"
     val renderedMessages = if (remoteMessages.isEmpty()) {
-        listOf(AgentMessage("assistant", "你好，我是银龄智护运动助手。"))
+        listOf(AgentMessage("assistant", "你好，我是知食慧动运动助手。"))
     } else {
         remoteMessages.map { it.toAgentMessage() }
     }

@@ -145,7 +145,7 @@ fun RegisterPage(
                 ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                        text = "银龄智护",
+                                        text = "知食慧动",
                                         fontSize = 52.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = (-2).sp,
@@ -376,7 +376,7 @@ fun RegisterPage(
                                                         )
                                         )
                                         Text(
-                                                text = "我已阅读并同意银龄智护用户协议和隐私政策",
+                                                text = "我已阅读并同意知食慧动用户协议和隐私政策",
                                                 color = Color(0xFF8796A7),
                                                 fontSize = 14.sp,
                                                 modifier = Modifier.clickable {

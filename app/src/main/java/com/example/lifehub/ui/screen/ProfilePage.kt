@@ -148,7 +148,7 @@ fun ProfilePage(
                 }
                 Column {
                     Text(
-                            text = if (isLoggedIn) (nickname.ifBlank { "银龄智护用户" }) else "立即登录",
+                            text = if (isLoggedIn) (nickname.ifBlank { "知食慧动用户" }) else "立即登录",
                             fontSize = 30.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF1F2A37),
@@ -206,8 +206,7 @@ fun ProfilePage(
                         MenuItem("健康周报", Icons.Default.Description),
                         MenuItem("热量统计", Icons.Default.LocalFireDepartment),
                         MenuItem("离线包", Icons.Default.Devices),
-                        MenuItem("亲友", Icons.Default.FavoriteBorder),
-                        MenuItem("我的收藏", Icons.Default.Grade)
+
             ),
             onItemClick = { item ->
                 when (item.title) {
@@ -223,8 +222,7 @@ fun ProfilePage(
         Spacer(modifier = Modifier.height(10.dp))
         MenuGroup(
                 items = listOf(
-                        MenuItem("个性装扮", Icons.Default.Palette),
-                        MenuItem("勋章", Icons.Default.Score),
+                        MenuItem("我的收藏", Icons.Default.Grade),
                         MenuItem("AI调用记录", Icons.Default.Score)
             ),
             onItemClick = { item ->

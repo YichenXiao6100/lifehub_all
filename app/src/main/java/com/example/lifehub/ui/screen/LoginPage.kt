@@ -46,11 +46,8 @@ fun LoginPage(
 
         var nickname by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        var code by remember { mutableStateOf("") }
         var passwordVisible by remember { mutableStateOf(false) }
         var agreementChecked by remember { mutableStateOf(true) }
-        var useSmsMode by remember { mutableStateOf(true) }
         var isLoading by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -123,7 +120,7 @@ fun LoginPage(
                 ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                        text = "银龄智护",
+                                        text = "知食慧动",
                                         fontSize = 52.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = (-2).sp,
@@ -153,76 +150,43 @@ fun LoginPage(
                                 ) {
                                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                                                 AuthInputRow(
-                                                        value = if (useSmsMode) phone else nickname,
-                                                        placeholder =
-                                                                if (useSmsMode) "请输入手机号码"
-                                                                else "请输入昵称",
+                                                        value = nickname,
+                                                        placeholder = "请输入昵称",
                                                         onValueChange = {
-                                                                if (useSmsMode) phone = it else nickname = it
+                                                                nickname = it
                                                                 errorMessage = null
                                                         },
-                                                        keyboardType =
-                                                                if (useSmsMode) KeyboardType.Phone
-                                                                else KeyboardType.Text
+                                                        keyboardType = KeyboardType.Text
                                                 )
                                                 Divider(color = Color(0xFFE8EDF0), thickness = 1.dp)
-                                                if (useSmsMode) {
-                                                        Row(
-                                                                modifier = Modifier.fillMaxWidth().height(56.dp),
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                                AuthInputRow(
-                                                                        value = code,
-                                                                        placeholder = "请输入短信验证码",
-                                                                        onValueChange = {
-                                                                                code = it
-                                                                                errorMessage = null
-                                                                        },
-                                                                        keyboardType = KeyboardType.Number,
-                                                                        modifier = Modifier.weight(1f)
-                                                                )
-                                                                Text(
-                                                                        text = "获取验证码",
-                                                                        modifier =
-                                                                                Modifier.clickable {
-                                                                                        errorMessage =
-                                                                                                "当前版本暂未接入短信接口，请切换密码登录"
-                                                                                },
-                                                                        color = Color(0xFF94D8DD),
-                                                                        fontSize = 16.sp,
-                                                                        fontWeight = FontWeight.Medium
-                                                                )
-                                                        }
-                                                } else {
-                                                        Row(
-                                                                modifier = Modifier.fillMaxWidth().height(56.dp),
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                                AuthInputRow(
-                                                                        value = password,
-                                                                        placeholder = "请输入密码",
-                                                                        onValueChange = {
-                                                                                password = it
-                                                                                errorMessage = null
-                                                                        },
-                                                                        keyboardType = KeyboardType.Password,
-                                                                        visualTransformation =
+                                                Row(
+                                                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                        AuthInputRow(
+                                                                value = password,
+                                                                placeholder = "请输入密码",
+                                                                onValueChange = {
+                                                                        password = it
+                                                                        errorMessage = null
+                                                                },
+                                                                keyboardType = KeyboardType.Password,
+                                                                visualTransformation =
+                                                                        if (passwordVisible)
+                                                                                VisualTransformation.None
+                                                                        else PasswordVisualTransformation(),
+                                                                modifier = Modifier.weight(1f)
+                                                        )
+                                                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                                                Icon(
+                                                                        imageVector =
                                                                                 if (passwordVisible)
-                                                                                        VisualTransformation.None
-                                                                                else PasswordVisualTransformation(),
-                                                                        modifier = Modifier.weight(1f)
+                                                                                        Icons.Default.Visibility
+                                                                                else
+                                                                                        Icons.Default.VisibilityOff,
+                                                                        contentDescription = null,
+                                                                        tint = Color(0xFF9FA8B5)
                                                                 )
-                                                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                                                        Icon(
-                                                                                imageVector =
-                                                                                        if (passwordVisible)
-                                                                                                Icons.Default.Visibility
-                                                                                        else
-                                                                                                Icons.Default.VisibilityOff,
-                                                                                contentDescription = null,
-                                                                                tint = Color(0xFF9FA8B5)
-                                                                        )
-                                                                }
                                                         }
                                                 }
                                         }
@@ -244,10 +208,6 @@ fun LoginPage(
                                         onClick = {
                                                 if (!agreementChecked) {
                                                         errorMessage = "请先阅读并同意用户协议与隐私政策"
-                                                        return@Button
-                                                }
-                                                if (useSmsMode) {
-                                                        errorMessage = "当前项目登录接口为昵称+密码，请切换密码登录"
                                                         return@Button
                                                 }
                                                 if (nickname.isBlank()) {
@@ -279,7 +239,7 @@ fun LoginPage(
                                                 )
                                         } else {
                                                 Text(
-                                                        text = if (useSmsMode) "登录/注册" else "登录",
+                                                        text = "登录",
                                                         color = Color.Black,
                                                         fontSize = 17.sp,
                                                         fontWeight = FontWeight.SemiBold
@@ -287,19 +247,7 @@ fun LoginPage(
                                         }
                                 }
 
-                                Spacer(modifier = Modifier.height(20.dp))
 
-                                Text(
-                                        text = if (useSmsMode) "密码登录" else "短信登录",
-                                        modifier =
-                                                Modifier.fillMaxWidth().clickable {
-                                                        useSmsMode = !useSmsMode
-                                                        errorMessage = null
-                                                },
-                                        textAlign = TextAlign.Center,
-                                        fontSize = 16.sp,
-                                        color = Color(0xFFA3AFBD)
-                                )
                         }
 
                         Column(
@@ -325,7 +273,7 @@ fun LoginPage(
                                                         )
                                         )
                                         Text(
-                                                text = "我已阅读并同意银龄智护用户协议和隐私政策",
+                                                text = "我已阅读并同意知食慧动用户协议和隐私政策",
                                                 color = Color(0xFF8796A7),
                                                 fontSize = 14.sp,
                                                 modifier = Modifier.clickable {
