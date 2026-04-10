@@ -96,8 +96,8 @@ async def lifespan(app: FastAPI):
 
 # 创建FastAPI应用
 app = FastAPI(
-    title="银龄智护API",
-    description="提供老年健康管理、饮食分析与出行规划等AI驱动服务",
+    title="知食慧动API",
+    description="提供健康管理、饮食分析与出行规划等AI驱动服务",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
@@ -132,7 +132,7 @@ app.include_router(discovery_router.router)
 async def root():
     """根路径"""
     return {
-        "message": "银龄智护API",
+        "message": "知食慧动API",
         "version": "1.0.0",
         "docs": "/docs"
     }

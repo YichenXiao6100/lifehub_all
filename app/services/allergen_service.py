@@ -172,15 +172,15 @@ ALLERGEN_CATEGORIES: Dict[str, AllergenCategory] = {
 
 class AllergenService:
     """过敏原检测服务类"""
-    
+
     def __init__(self):
         """初始化过敏原检测服务"""
         self.categories = ALLERGEN_CATEGORIES
-        
+
     def get_all_categories(self) -> List[Dict]:
         """
         获取所有过敏原类别信息
-        
+
         Returns:
             过敏原类别列表
         """
@@ -193,7 +193,7 @@ class AllergenService:
             }
             for cat in self.categories.values()
         ]
-    
+
     def check_allergens(
         self,
         food_name: str,
@@ -202,29 +202,29 @@ class AllergenService:
     ) -> Dict:
         """
         检测食物中的过敏原
-        
+
         Args:
             food_name: 菜品名称
             ingredients: 配料列表（可选，如果提供会更精确）
             user_allergens: 用户的过敏原列表（用于匹配告警）
-            
+
         Returns:
             包含检测结果的字典
         """
         detected_allergens = []
         warnings = []
-        
+
         # 合并检测文本
         texts_to_check = [food_name]
         if ingredients:
             texts_to_check.extend(ingredients)
-        
+
         combined_text = " ".join(texts_to_check)
-        
+
         # 遍历每个过敏原类别进行检测
         for code, category in self.categories.items():
             matched_keywords = self._find_matching_keywords(combined_text, category.keywords)
-            
+
             if matched_keywords:
                 allergen_info = {
                     "code": category.code,
@@ -234,11 +234,11 @@ class AllergenService:
                     "confidence": "high" if len(matched_keywords) > 1 else "medium"
                 }
                 detected_allergens.append(allergen_info)
-                
+
                 # 检查是否匹配用户的过敏原
                 if user_allergens:
                     user_allergen_lower = [a.lower() for a in user_allergens]
-                    if (category.name in user_allergens or 
+                    if (category.name in user_allergens or
                         category.name_en.lower() in user_allergen_lower or
                         category.code in user_allergen_lower or
                         any(kw in user_allergens for kw in matched_keywords)):
@@ -247,7 +247,7 @@ class AllergenService:
                             "level": "high",
                             "message": f"警告：检测到您的过敏原【{category.name}】，匹配关键词：{', '.join(matched_keywords)}"
                         })
-        
+
         # 构建返回结果
         result = {
             "food_name": food_name,
@@ -257,21 +257,21 @@ class AllergenService:
             "warnings": warnings,
             "has_warnings": len(warnings) > 0
         }
-        
+
         # 如果提供了配料，也返回
         if ingredients:
             result["ingredients"] = ingredients
-            
+
         return result
-    
+
     def _find_matching_keywords(self, text: str, keywords: Set[str]) -> Set[str]:
         """
         在文本中查找匹配的关键词
-        
+
         Args:
             text: 待检测文本
             keywords: 关键词集合
-            
+
         Returns:
             匹配到的关键词集合
         """
@@ -280,41 +280,41 @@ class AllergenService:
             if keyword in text:
                 matched.add(keyword)
         return matched
-    
+
     def check_single_allergen(self, food_name: str, allergen_code: str) -> bool:
         """
         检测食物是否包含特定过敏原
-        
+
         Args:
             food_name: 菜品名称
             allergen_code: 过敏原代码
-            
+
         Returns:
             是否包含该过敏原
         """
         if allergen_code not in self.categories:
             return False
-            
+
         category = self.categories[allergen_code]
         matched = self._find_matching_keywords(food_name, category.keywords)
         return len(matched) > 0
-    
+
     def get_allergen_summary(self, detected_allergens: List[Dict]) -> str:
         """
         生成过敏原检测摘要文本
-        
+
         Args:
             detected_allergens: 检测到的过敏原列表
-            
+
         Returns:
             摘要文本
         """
         if not detected_allergens:
             return "未检测到常见过敏原"
-        
+
         allergen_names = [a["name"] for a in detected_allergens]
         return f"检测到以下过敏原：{', '.join(allergen_names)}"
-    
+
     def merge_with_ai_inference(
         self,
         food_name: str,
@@ -325,17 +325,17 @@ class AllergenService:
     ) -> Dict:
         """
         Phase 7: 合并关键词检测与AI推理结果
-        
+
         将基于关键词匹配的检测结果与AI推理的过敏原结果进行合并，
         去重并标注来源，提供更全面的过敏原检测结果。
-        
+
         Args:
             food_name: 菜品名称
             keyword_result: 关键词检测结果（来自check_allergens方法）
             ai_allergens: AI推理的过敏原代码列表
             ai_reasoning: AI过敏原推理说明
             user_allergens: 用户的过敏原列表（用于匹配告警）
-            
+
         Returns:
             合并后的检测结果字典
         """
@@ -343,24 +343,24 @@ class AllergenService:
         keyword_allergen_codes = set()
         for allergen in keyword_result.get("detected_allergens", []):
             keyword_allergen_codes.add(allergen.get("code"))
-        
+
         # AI推理的过敏原代码集合
         ai_allergen_codes = set(ai_allergens) if ai_allergens else set()
-        
+
         # 合并后的过敏原列表
         merged_allergens = []
         all_codes = keyword_allergen_codes | ai_allergen_codes
-        
+
         for code in all_codes:
             if code not in self.categories:
                 continue
-                
+
             category = self.categories[code]
-            
+
             # 判断来源
             from_keyword = code in keyword_allergen_codes
             from_ai = code in ai_allergen_codes
-            
+
             # 获取关键词匹配信息（如果有）
             matched_keywords = []
             if from_keyword:
@@ -368,7 +368,7 @@ class AllergenService:
                     if allergen.get("code") == code:
                         matched_keywords = allergen.get("matched_keywords", [])
                         break
-            
+
             # 确定来源标签
             if from_keyword and from_ai:
                 source = "keyword+ai"
@@ -379,7 +379,7 @@ class AllergenService:
             else:  # from_ai
                 source = "ai"
                 confidence = "medium"  # AI推理置信度设为中等
-            
+
             allergen_info = {
                 "code": category.code,
                 "name": category.name,
@@ -389,29 +389,29 @@ class AllergenService:
                 "source": source  # Phase 7新增：来源标识
             }
             merged_allergens.append(allergen_info)
-        
+
         # 重新生成警告信息
         warnings = []
         if user_allergens:
             user_allergen_lower = [a.lower() for a in user_allergens]
             for allergen in merged_allergens:
-                if (allergen["name"] in user_allergens or 
+                if (allergen["name"] in user_allergens or
                     allergen["name_en"].lower() in user_allergen_lower or
                     allergen["code"] in user_allergen_lower or
                     any(kw in user_allergens for kw in allergen.get("matched_keywords", []))):
-                    
+
                     source_text = {
                         "keyword": "关键词匹配",
                         "ai": "AI推理",
                         "keyword+ai": "关键词匹配和AI推理"
                     }.get(allergen.get("source", ""), "检测")
-                    
+
                     warnings.append({
                         "allergen": allergen["name"],
                         "level": "high",
                         "message": f"警告：通过{source_text}检测到您的过敏原【{allergen['name']}】"
                     })
-        
+
         # 构建合并后的结果
         result = {
             "food_name": food_name,
@@ -428,7 +428,7 @@ class AllergenService:
                 "merged_count": len(merged_allergens)
             }
         }
-        
+
         return result
 
 
@@ -484,12 +484,14 @@ class AllergenService:
                     reasoning_parts.append(f"说明: {hidden_notes}")
                 rag_reasoning = "; ".join(reasoning_parts) if reasoning_parts else ""
 
-                logger.info(
-                    f"知识图谱 RAG 检测到 {len(rag_allergens)} 种过敏原 "
+                print(
+                    f"使用了rag: 知识图谱检测到 {len(rag_allergens)} 种过敏原 "
                     f"(菜品: {food_name}, 匹配: {detail.get('dish_name', '')})"
                 )
+            else:
+                print(f"没有使用rag: 知识图谱未匹配到菜谱，回退基础匹配 ({food_name})")
         except Exception as e:
-            logger.warning(f"知识图谱 RAG 检索失败，降级为纯关键词检测: {e}")
+           print(f"没有使用rag: 知识图谱检索失败，回退纯关键词检测: {e}")
 
         # 如果 RAG 没有返回新信息，直接返回关键词结果
         if not rag_allergens:

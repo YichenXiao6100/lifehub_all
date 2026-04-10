@@ -100,9 +100,11 @@ class FoodAIService():
             rag_service = get_nutrition_rag_service()
             rag_context = rag_service.get_nutrition_context(food_name, top_k=3)
             if rag_context:
-                print(f"✓ RAG检索到营养知识上下文: {food_name}")
+                print(f"使用了rag: 检索到营养知识上下文 ({food_name})")
+            else:
+                print(f"没有使用rag: 知识库未找到相关内容，回退普通LLM分析 ({food_name})")
         except Exception as e:
-            print(f"警告: RAG检索失败，将仅使用LLM分析: {e}")
+            print(f"没有使用rag: 检索失败，回退普通LLM分析: {e}")
             rag_context = ""
 
         return self._analyze_food_nutrition_with_ark(food_name, rag_context=rag_context, user_id=user_id)

@@ -1,5 +1,5 @@
 """
-发现功能服务：聚合适合老年人的健康推文/资讯
+发现功能服务：聚合适合的健康推文/资讯
 
 策略：API总是返回缓存数据（高效），后台异步更新缓存，避免阻塞其他请求。
 """
@@ -102,7 +102,7 @@ FEED_SOURCES: list[_FeedSource] = [
         category="健康新闻",
     ),
 ]
-DEFAULT_TAGS = ["老年健康", "日常保健"]
+DEFAULT_TAGS = ["身体健康", "日常保健"]
 
 
 def _strip_html(value: str) -> str:
@@ -193,7 +193,7 @@ def _parse_feed_xml(xml_text: str, source: _FeedSource) -> list[DiscoveryArticle
         link = (item.findtext("link") or source.url).strip()
         description = _strip_html(item.findtext("description") or "")
         if not description:
-            description = "点击查看适合老年人的健康资讯详情。"
+            description = "点击查看健康资讯详情。"
 
         article_id = _build_article_id(source.name, link, title)
         pub_time = _to_iso8601(item.findtext("pubDate"))
@@ -286,26 +286,26 @@ def _fallback_articles() -> list[DiscoveryArticleSummary]:
     return [
         DiscoveryArticleSummary(
             id="demo_heart_01",
-            title="老年人春季护心：三餐与散步怎么搭配更稳妥",
+            title="春季护心：三餐与散步怎么搭配更稳妥",
             summary="从清淡饮食、规律作息和低强度有氧三个方面，帮助长者降低心血管负担。",
             cover_image=None,
-            source_name="银龄智护",
+            source_name="知食慧动",
             source_url="https://example.com/discovery",
             article_url="https://example.com/discovery/demo_heart_01",
             category="慢病管理",
-            tags=["老年健康", "心血管"],
+            tags=["健康", "心血管"],
             publish_time=now,
         ),
         DiscoveryArticleSummary(
             id="demo_sleep_02",
-            title="晚上总醒怎么办：适合老年人的睡眠卫生清单",
+            title="晚上总醒怎么办：适合上班族的睡眠卫生清单",
             summary="围绕卧室光线、晚餐时间和午睡时长给出可执行建议。",
             cover_image=None,
-            source_name="银龄智护",
+            source_name="知食慧动",
             source_url="https://example.com/discovery",
             article_url="https://example.com/discovery/demo_sleep_02",
             category="睡眠管理",
-            tags=["老年健康", "睡眠"],
+            tags=["身体健康", "睡眠"],
             publish_time=now,
         ),
     ]
@@ -419,7 +419,7 @@ def get_discovery_detail(article_id: str) -> DiscoveryDetailResponse:
 
     content = (
         f"{target.summary}\n\n"
-        "这是一篇为老年群体精选的健康资讯。建议重点关注饮食结构、运动频率、"
+        "这是一篇精选的健康资讯。建议重点关注饮食结构、运动频率、"
         "睡眠节律和慢病随访四个方面，并结合个人体检结果进行调整。"
     )
 
