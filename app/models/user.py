@@ -78,6 +78,7 @@ class UserPreferencesData(BaseModel):
     height: Optional[float] = Field(None, description="身高（cm）")
     age: Optional[int] = Field(None, description="年龄")
     gender: Optional[str] = Field(None, description="性别: male/female/other")
+    avatarUrl: Optional[str] = Field(None, description="头像URL")
     
     class Config:
         json_schema_extra = {
@@ -91,7 +92,8 @@ class UserPreferencesData(BaseModel):
                 "weight": 70.5,
                 "height": 175.0,
                 "age": 25,
-                "gender": "male"
+                "gender": "male",
+                "avatarUrl": "/api/user/avatar/u_1_123456.png"
             }
         }
 

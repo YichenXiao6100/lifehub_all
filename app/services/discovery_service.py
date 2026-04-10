@@ -19,12 +19,19 @@ from typing import Any
 
 import requests
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
 from app.models.discovery import DiscoveryArticleDetail
 from app.models.discovery import DiscoveryArticleSummary
 from app.models.discovery import DiscoveryDetailResponse
+from app.models.discovery import FavoriteArticleListData
+from app.models.discovery import FavoriteArticleListResponse
+from app.models.discovery import FavoriteArticleRequest
+from app.models.discovery import FavoriteArticleItem
+from app.models.discovery import FavoriteToggleResponse
 from app.models.discovery import DiscoveryListData
 from app.models.discovery import DiscoveryListResponse
+from app.db_models.article_favorite import ArticleFavorite
 
 logger = logging.getLogger(__name__)
 CACHE_FILE = Path(__file__).resolve().parents[2] / "cache" / "discovery_articles.json"
@@ -103,6 +110,13 @@ FEED_SOURCES: list[_FeedSource] = [
     ),
 ]
 DEFAULT_TAGS = ["身体健康", "日常保健"]
+DEFAULT_COVER_BY_CATEGORY = {
+    "健康": "https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=1200&q=80",
+    "日常保健": "https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=1200&q=80",
+    "健康新闻": "https://images.unsplash.com/photo-1460672985063-6764ac8b9c74?auto=format&fit=crop&w=1200&q=80",
+    "慢病管理": "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=80",
+    "睡眠管理": "https://images.unsplash.com/photo-1455642305367-68834a7b2cce?auto=format&fit=crop&w=1200&q=80",
+}
 
 
 def _strip_html(value: str) -> str:
@@ -142,6 +156,16 @@ def _extract_image(item: ET.Element) -> str | None:
             if media_url:
                 return media_url
     return None
+
+
+def _fallback_cover(category: str) -> str:
+    return DEFAULT_COVER_BY_CATEGORY.get(category, DEFAULT_COVER_BY_CATEGORY["健康"])
+
+
+def _normalize_cover_image(cover: str | None, source_url: str, category: str) -> str:
+    if cover and cover.strip():
+        return cover.strip()
+    return _fallback_cover(category)
 
 
 def _decode_response_text(resp: requests.Response, source: _FeedSource) -> str:
@@ -203,7 +227,7 @@ def _parse_feed_xml(xml_text: str, source: _FeedSource) -> list[DiscoveryArticle
                 id=article_id,
                 title=title,
                 summary=description[:160],
-                cover_image=_extract_image(item),
+                cover_image=_normalize_cover_image(_extract_image(item), source.url, source.category),
                 source_name=source.name,
                 source_url=source.url,
                 article_url=link,
@@ -242,7 +266,7 @@ def _parse_html_article_list(html_text: str, source: _FeedSource) -> list[Discov
                 id=article_id,
                 title=clean_title,
                 summary=clean_title,
-                cover_image=None,
+                cover_image=_fallback_cover(source.category),
                 source_name=source.name,
                 source_url=source.url,
                 article_url=full_url,
@@ -288,7 +312,7 @@ def _fallback_articles() -> list[DiscoveryArticleSummary]:
             id="demo_heart_01",
             title="春季护心：三餐与散步怎么搭配更稳妥",
             summary="从清淡饮食、规律作息和低强度有氧三个方面，帮助长者降低心血管负担。",
-            cover_image=None,
+            cover_image=_fallback_cover("慢病管理"),
             source_name="知食慧动",
             source_url="https://example.com/discovery",
             article_url="https://example.com/discovery/demo_heart_01",
@@ -300,7 +324,7 @@ def _fallback_articles() -> list[DiscoveryArticleSummary]:
             id="demo_sleep_02",
             title="晚上总醒怎么办：适合上班族的睡眠卫生清单",
             summary="围绕卧室光线、晚餐时间和午睡时长给出可执行建议。",
-            cover_image=None,
+            cover_image=_fallback_cover("睡眠管理"),
             source_name="知食慧动",
             source_url="https://example.com/discovery",
             article_url="https://example.com/discovery/demo_sleep_02",
@@ -516,3 +540,101 @@ async def refresh_discovery_sources_async() -> dict[str, Any]:
             "error": str(e),
             "fetched_at": datetime.now(timezone.utc).isoformat(),
         }
+
+
+def list_favorites(db: Session, user_id: int) -> FavoriteArticleListResponse:
+    rows = (
+        db.query(ArticleFavorite)
+        .filter(ArticleFavorite.user_id == user_id)
+        .order_by(ArticleFavorite.created_at.desc())
+        .all()
+    )
+
+    items = [
+        FavoriteArticleItem(
+            id=row.article_id,
+            title=row.title,
+            summary=row.summary,
+            cover_image=row.cover_image,
+            source_name=row.source_name,
+            source_url="",
+            article_url=row.article_url,
+            category=row.category,
+            tags=row.tags or [],
+            publish_time=row.publish_time,
+            created_at=(row.created_at.isoformat() if row.created_at else datetime.now(timezone.utc).isoformat()),
+        )
+        for row in rows
+    ]
+    return FavoriteArticleListResponse(
+        code=200,
+        message="获取成功",
+        data=FavoriteArticleListData(items=items, total=len(items)),
+    )
+
+
+def add_favorite(db: Session, user_id: int, request: FavoriteArticleRequest) -> FavoriteToggleResponse:
+    article = request.article
+    exists = (
+        db.query(ArticleFavorite)
+        .filter(ArticleFavorite.user_id == user_id, ArticleFavorite.article_id == article.id)
+        .first()
+    )
+    if exists:
+        return FavoriteToggleResponse(
+            code=200,
+            message="已收藏",
+            data={"article_id": article.id, "is_favorite": True},
+        )
+
+    row = ArticleFavorite(
+        user_id=user_id,
+        article_id=article.id,
+        title=article.title,
+        summary=article.summary,
+        cover_image=article.cover_image,
+        source_name=article.source_name,
+        article_url=article.article_url,
+        category=article.category,
+        tags=article.tags,
+        publish_time=article.publish_time,
+    )
+    db.add(row)
+    db.commit()
+
+    return FavoriteToggleResponse(
+        code=200,
+        message="收藏成功",
+        data={"article_id": article.id, "is_favorite": True},
+    )
+
+
+def remove_favorite(db: Session, user_id: int, article_id: str) -> FavoriteToggleResponse:
+    row = (
+        db.query(ArticleFavorite)
+        .filter(ArticleFavorite.user_id == user_id, ArticleFavorite.article_id == article_id)
+        .first()
+    )
+    if row:
+        db.delete(row)
+        db.commit()
+
+    return FavoriteToggleResponse(
+        code=200,
+        message="已取消收藏",
+        data={"article_id": article_id, "is_favorite": False},
+    )
+
+
+def check_favorite(db: Session, user_id: int, article_id: str) -> FavoriteToggleResponse:
+    exists = (
+        db.query(ArticleFavorite.id)
+        .filter(ArticleFavorite.user_id == user_id, ArticleFavorite.article_id == article_id)
+        .first()
+        is not None
+    )
+    return FavoriteToggleResponse(
+        code=200,
+        message="获取成功",
+        data={"article_id": article_id, "is_favorite": exists},
+    )

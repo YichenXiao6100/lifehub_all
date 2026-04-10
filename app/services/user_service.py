@@ -5,7 +5,10 @@ Phase 55: 一键"遗忘"功能 - 用户历史数据清除服务（保留账号�
 
 import logging
 from typing import Dict, Any, Optional
+from pathlib import Path
+from datetime import datetime
 from fastapi import HTTPException
+from fastapi import UploadFile
 from sqlalchemy.orm import Session
 
 from app.crud import (
@@ -48,6 +51,7 @@ from app.utils.auth import (
 from app.services.ai_log_service import get_ai_log_service
 
 logger = logging.getLogger(__name__)
+AVATAR_DIR = Path(__file__).resolve().parents[2] / "uploads" / "avatars"
 
 
 def _build_preferences_data(user: User) -> UserPreferencesData:
@@ -62,7 +66,44 @@ def _build_preferences_data(user: User) -> UserPreferencesData:
         height=user.height,
         age=user.age,
         gender=user.gender,
+        avatarUrl=user.avatar_url,
     )
+
+
+def upload_avatar(db: Session, user: User, image: UploadFile) -> UserPreferencesResponse:
+    try:
+        content_type = (image.content_type or "").lower()
+        if content_type not in {"image/jpeg", "image/jpg", "image/png", "image/webp"}:
+            raise HTTPException(status_code=400, detail="仅支持 jpg/jpeg/png/webp 图片")
+
+        suffix = ".jpg"
+        if "png" in content_type:
+            suffix = ".png"
+        elif "webp" in content_type:
+            suffix = ".webp"
+
+        AVATAR_DIR.mkdir(parents=True, exist_ok=True)
+        file_name = f"u_{user.id}_{datetime.now().strftime('%Y%m%d%H%M%S')}{suffix}"
+        save_path = AVATAR_DIR / file_name
+
+        with save_path.open("wb") as f:
+            f.write(image.file.read())
+
+        user.avatar_url = f"/api/user/avatar/{file_name}"
+        user_crud.save_user(db, user)
+        db.commit()
+        db.refresh(user)
+
+        return UserPreferencesResponse(
+            code=200,
+            message="头像上传成功",
+            data=_build_preferences_data(user),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"头像上传失败: {str(e)}")
 
 
 def get_current_user_info(current_user: User) -> UserPreferencesResponse:

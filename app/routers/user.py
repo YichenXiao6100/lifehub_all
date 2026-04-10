@@ -1,7 +1,10 @@
 """
 用户相关API路由
 """
-from fastapi import APIRouter, Depends
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.models.user import (
     UserPreferencesRequest,
@@ -30,6 +33,7 @@ from app.dependencies import get_current_user
 from app.services import user_service
 
 router = APIRouter(prefix="/api/user", tags=["用户中心"])
+AVATAR_DIR = Path(__file__).resolve().parents[2] / "uploads" / "avatars"
 
 
 @router.get("/preferences", response_model=UserPreferencesResponse)
@@ -126,6 +130,29 @@ async def register_user(
     注册新用户（密码使用bcrypt加密存储）
     """
     return user_service.register_user(db, request)
+
+
+@router.post("/avatar", response_model=UserPreferencesResponse)
+async def upload_user_avatar(
+    image: UploadFile = File(..., description="头像图片文件"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    上传用户头像
+
+    - **image**: 头像图片（jpg/jpeg/png/webp）
+    """
+    return user_service.upload_avatar(db, current_user, image)
+
+
+@router.get("/avatar/{file_name}")
+async def get_user_avatar(file_name: str):
+    """访问头像文件"""
+    file_path = AVATAR_DIR / file_name
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="头像不存在")
+    return FileResponse(str(file_path))
 
 
 @router.delete("/data", response_model=DataForgetResponse)

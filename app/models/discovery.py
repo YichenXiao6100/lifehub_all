@@ -56,3 +56,33 @@ class DiscoveryDetailResponse(BaseModel):
     code: int = Field(200, description="状态码")
     message: str = Field("获取成功", description="消息")
     data: DiscoveryArticleDetail = Field(..., description="详情数据")
+
+
+class FavoriteArticleRequest(BaseModel):
+    """收藏文章请求"""
+    article: DiscoveryArticleSummary = Field(..., description="文章信息")
+
+
+class FavoriteArticleItem(DiscoveryArticleSummary):
+    """收藏文章项"""
+    created_at: str = Field(..., description="收藏时间")
+
+
+class FavoriteArticleListData(BaseModel):
+    """收藏列表数据"""
+    items: list[FavoriteArticleItem] = Field(default_factory=list, description="收藏列表")
+    total: int = Field(0, description="总数量")
+
+
+class FavoriteArticleListResponse(BaseModel):
+    """收藏列表响应"""
+    code: int = Field(200, description="状态码")
+    message: str = Field("获取成功", description="消息")
+    data: FavoriteArticleListData = Field(..., description="收藏数据")
+
+
+class FavoriteToggleResponse(BaseModel):
+    """收藏/取消收藏响应"""
+    code: int = Field(200, description="状态码")
+    message: str = Field("操作成功", description="消息")
+    data: dict = Field(default_factory=dict, description="状态数据")

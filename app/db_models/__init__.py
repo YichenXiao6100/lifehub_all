@@ -10,6 +10,7 @@ from app.db_models.meal_comparison import MealComparison
 from app.db_models.ai_call_log import AiCallLog
 from app.db_models.chat_session import ChatSession
 from app.db_models.chat_message import ChatMessage
+from app.db_models.article_favorite import ArticleFavorite
 
-__all__ = ["User", "DietRecord", "TripPlan", "TripItem", "MenuRecognition", "MealComparison", "AiCallLog", "ChatSession", "ChatMessage"]
+__all__ = ["User", "DietRecord", "TripPlan", "TripItem", "MenuRecognition", "MealComparison", "AiCallLog", "ChatSession", "ChatMessage", "ArticleFavorite"]
 

@@ -26,6 +26,7 @@ class User(Base):
     height = Column(Float, comment="身高（cm）")
     age = Column(Integer, comment="年龄")
     gender = Column(String(10), comment="性别: male/female/other")
+    avatar_url = Column(String(500), comment="头像URL/路径")
     created_at = Column(TIMESTAMP, server_default=func.now(), comment="创建时间")
     updated_at = Column(
         TIMESTAMP,

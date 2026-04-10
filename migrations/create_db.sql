@@ -5,8 +5,8 @@
 -- ============================================================
 
 -- 创建数据库
-CREATE DATABASE IF NOT EXISTS `lifehub` 
-  DEFAULT CHARACTER SET utf8mb4 
+CREATE DATABASE IF NOT EXISTS `lifehub`
+  DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
 USE `lifehub`;
@@ -28,6 +28,7 @@ CREATE TABLE `user` (
   `height` float DEFAULT NULL COMMENT '身高（cm）',
   `age` int DEFAULT NULL COMMENT '年龄',
   `gender` varchar(10) DEFAULT NULL COMMENT '性别: male/female/other',
+  `avatar_url` varchar(500) DEFAULT NULL COMMENT '头像URL/路径',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -147,6 +148,28 @@ CREATE TABLE `meal_comparison` (
   KEY `idx_meal_comparison_created_at` (`created_at`),
   CONSTRAINT `fk_meal_comparison_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='餐前餐后对比表（Phase 10新增）';
+
+-- ============================================================
+-- 7. 文章收藏表 (article_favorite) - Phase 60 新增
+-- ============================================================
+CREATE TABLE `article_favorite` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL COMMENT '用户ID',
+  `article_id` varchar(64) NOT NULL COMMENT '文章ID',
+  `title` varchar(255) NOT NULL COMMENT '文章标题',
+  `summary` varchar(1000) NOT NULL COMMENT '文章摘要',
+  `cover_image` varchar(500) DEFAULT NULL COMMENT '封面图URL',
+  `source_name` varchar(100) NOT NULL COMMENT '来源名称',
+  `article_url` varchar(1000) NOT NULL COMMENT '原文链接',
+  `category` varchar(50) NOT NULL COMMENT '分类',
+  `tags` json DEFAULT NULL COMMENT '标签',
+  `publish_time` varchar(64) NOT NULL COMMENT '发布时间',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP COMMENT '收藏时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_article_favorite` (`user_id`,`article_id`),
+  KEY `idx_article_favorite_user` (`user_id`),
+  CONSTRAINT `fk_article_favorite_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章收藏表';
 
 -- ============================================================
 -- 版本说明
