@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lifehub.data.*
 import com.example.lifehub.network.RetrofitClient
+import com.example.lifehub.ui.feedback.AppMessageCenter
+import com.example.lifehub.ui.feedback.toFriendlyMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -201,8 +203,10 @@ class ArticleViewModel : ViewModel() {
                     val updated = _favoriteArticleIds.value.toMutableSet()
                     if (response.data?.isFavorite == true) {
                         updated.add(article.id)
+                        AppMessageCenter.success("收藏成功")
                     } else {
                         updated.remove(article.id)
+                        AppMessageCenter.info("已取消收藏")
                     }
                     _favoriteArticleIds.value = updated
 
@@ -213,9 +217,12 @@ class ArticleViewModel : ViewModel() {
                             _favoriteListState.value = FavoriteListState.Success(listResp.data.items)
                         }
                     }
+                } else {
+                    AppMessageCenter.error(toFriendlyMessage(response.message, "收藏失败"))
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // 收藏失败不打断主流程
+                AppMessageCenter.error(toFriendlyMessage(e.message, "收藏失败"))
             }
         }
     }

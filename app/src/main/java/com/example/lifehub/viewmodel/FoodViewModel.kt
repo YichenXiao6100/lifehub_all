@@ -21,6 +21,8 @@ import com.example.lifehub.data.MealComparisonRecord
 import com.example.lifehub.data.RecommendationResultData
 import com.example.lifehub.data.UpdateDietRecordRequest
 import com.example.lifehub.network.RetrofitClient
+import com.example.lifehub.ui.feedback.AppMessageCenter
+import com.example.lifehub.ui.feedback.toFriendlyMessage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -595,20 +597,16 @@ class FoodViewModel : ViewModel() {
                 if (response.code == 200) {
                     _addDietRecordState.value =
                             AddDietRecordState.Success(response.message ?: "记录成功")
+                    AppMessageCenter.success("添加成功")
                 } else {
-                    _addDietRecordState.value =
-                            AddDietRecordState.Error(response.message ?: "添加记录失败")
+                    val friendlyMessage = toFriendlyMessage(response.message, "添加失败")
+                    _addDietRecordState.value = AddDietRecordState.Error(friendlyMessage)
+                    AppMessageCenter.error(friendlyMessage)
                 }
             } catch (e: Exception) {
-                _addDietRecordState.value =
-                        AddDietRecordState.Error(
-                                when {
-                                    e.message?.contains("Unable to resolve host") == true ->
-                                            "网络连接失败，请检查后端服务是否启动"
-                                    e.message?.contains("timeout") == true -> "请求超时，请稍后重试"
-                                    else -> "添加记录失败：${e.message ?: "未知错误"}"
-                                }
-                        )
+                val friendlyMessage = toFriendlyMessage(e.message, "添加失败")
+                _addDietRecordState.value = AddDietRecordState.Error(friendlyMessage)
+                AppMessageCenter.error(friendlyMessage)
             }
         }
     }
@@ -722,22 +720,21 @@ class FoodViewModel : ViewModel() {
                 if (response.code == 200) {
                     _updateDietRecordState.value =
                             UpdateDietRecordState.Success(response.message ?: "更新成功")
+                    AppMessageCenter.success("更新成功")
                 } else {
-                    _updateDietRecordState.value =
-                            UpdateDietRecordState.Error(response.message ?: "更新失败")
+                    val friendlyMessage = toFriendlyMessage(response.message, "更新失败")
+                    _updateDietRecordState.value = UpdateDietRecordState.Error(friendlyMessage)
+                    AppMessageCenter.error(friendlyMessage)
                 }
             } catch (e: Exception) {
-                _updateDietRecordState.value =
-                        UpdateDietRecordState.Error(
-                                when {
-                                    e.message?.contains("Unable to resolve host") == true ->
-                                            "网络连接失败，请检查后端服务是否启动"
-                                    e.message?.contains("timeout") == true -> "请求超时，请稍后重试"
-                                    e.message?.contains("403") == true -> "无权操作此记录"
-                                    e.message?.contains("404") == true -> "记录不存在"
-                                    else -> "更新失败：${e.message ?: "未知错误"}"
-                                }
-                        )
+                val original = when {
+                    e.message?.contains("403") == true -> "无权操作此记录"
+                    e.message?.contains("404") == true -> "记录不存在"
+                    else -> e.message
+                }
+                val friendlyMessage = toFriendlyMessage(original, "更新失败")
+                _updateDietRecordState.value = UpdateDietRecordState.Error(friendlyMessage)
+                AppMessageCenter.error(friendlyMessage)
             }
         }
     }
@@ -757,22 +754,21 @@ class FoodViewModel : ViewModel() {
                 if (response.code == 200) {
                     _deleteDietRecordState.value =
                             DeleteDietRecordState.Success(response.message ?: "删除成功")
+                    AppMessageCenter.success("删除成功")
                 } else {
-                    _deleteDietRecordState.value =
-                            DeleteDietRecordState.Error(response.message ?: "删除失败")
+                    val friendlyMessage = toFriendlyMessage(response.message, "删除失败")
+                    _deleteDietRecordState.value = DeleteDietRecordState.Error(friendlyMessage)
+                    AppMessageCenter.error(friendlyMessage)
                 }
             } catch (e: Exception) {
-                _deleteDietRecordState.value =
-                        DeleteDietRecordState.Error(
-                                when {
-                                    e.message?.contains("Unable to resolve host") == true ->
-                                            "网络连接失败，请检查后端服务是否启动"
-                                    e.message?.contains("timeout") == true -> "请求超时，请稍后重试"
-                                    e.message?.contains("403") == true -> "无权操作此记录"
-                                    e.message?.contains("404") == true -> "记录不存在"
-                                    else -> "删除失败：${e.message ?: "未知错误"}"
-                                }
-                        )
+                val original = when {
+                    e.message?.contains("403") == true -> "无权操作此记录"
+                    e.message?.contains("404") == true -> "记录不存在"
+                    else -> e.message
+                }
+                val friendlyMessage = toFriendlyMessage(original, "删除失败")
+                _deleteDietRecordState.value = DeleteDietRecordState.Error(friendlyMessage)
+                AppMessageCenter.error(friendlyMessage)
             }
         }
     }

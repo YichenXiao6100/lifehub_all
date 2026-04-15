@@ -87,6 +87,7 @@ import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -133,6 +134,7 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
     var pendingDeleteSessionId by remember { mutableStateOf<Int?>(null) }
     var showSessionSheet by remember { mutableStateOf(false) }
     var showLocationWarning by remember { mutableStateOf(false) }
+    var isLocating by remember { mutableStateOf(false) }
 
     val sessions = (chatSessionsState as? ChatSessionsState.Success)?.sessions ?: emptyList()
     val remoteMessages = (chatMessagesState as? ChatMessagesState.Success)?.messages ?: emptyList()
@@ -159,11 +161,9 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
 
     LaunchedEffect(locationPermissionsState.allPermissionsGranted) {
         if (locationPermissionsState.allPermissionsGranted) {
-            userLocation = try {
-                fetchCurrentLocation(context)?.let { Pair(it.latitude, it.longitude) }
-            } catch (_: Exception) {
-                null
-            }
+            isLocating = true
+            userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
+            isLocating = false
         }
     }
 
@@ -175,19 +175,30 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
 
     fun submitPrompt() {
         if (inputText.isBlank() || userId == null) return
-        // 检查经纬度是否获取成功
-        if (userLocation == null) {
-            showLocationWarning = true
-            return
+
+        coroutineScope.launch {
+            if (userLocation == null) {
+                isLocating = true
+                userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
+                isLocating = false
+            }
+
+            val safeLocation = userLocation
+            if (safeLocation == null) {
+                // 关键保护：经纬度为空时严格拦截，不允许向后端发送请求
+                showLocationWarning = true
+                return@launch
+            }
+
+            val prompt = inputText.trim()
+            inputText = ""
+            tripViewModel.sendChatPrompt(
+                userId = userId,
+                query = prompt,
+                latitude = safeLocation.first,
+                longitude = safeLocation.second
+            )
         }
-        val prompt = inputText.trim()
-        inputText = ""
-        tripViewModel.sendChatPrompt(
-            userId = userId,
-            query = prompt,
-            latitude = userLocation?.first,
-            longitude = userLocation?.second
-        )
     }
 
     Box(
@@ -338,17 +349,25 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                     )
                 )
                 IconButton(
-                    onClick = { submitPrompt() },
+                    onClick = { if (!isLocating) submitPrompt() },
                     modifier = Modifier
                         .size(42.dp)
-                        .background(PlanAccent, CircleShape)
+                        .background(if (isLocating) PlanSub.copy(alpha = 0.45f) else PlanAccent, CircleShape)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "发送",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (isLocating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "发送",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -409,13 +428,18 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
         AlertDialog(
             onDismissRequest = { showLocationWarning = false },
             title = { Text("📍 位置服务提醒") },
-            text = { Text("未能获取到您的位置信息，无法生成针对性的运动计划。请检查：\n\n• 是否授予了位置权限？\n• 设备定位是否已开启？\n\n为了获得更好的体验，请重新尝试授予权限。") },
+            text = { Text("未能获取到您的经纬度，本次请求已被前端拦截，未发送到后端。\n\n请检查：\n• 是否授予了位置权限\n• 设备定位/GPS是否开启\n• 网络与定位服务是否可用\n\n确认后请重试。") },
             confirmButton = {
                 TextButton(onClick = {
                     showLocationWarning = false
-                    // 主动请求权限
-                    if (!locationPermissionsState.allPermissionsGranted) {
-                        locationPermissionsState.launchMultiplePermissionRequest()
+                    coroutineScope.launch {
+                        if (!locationPermissionsState.allPermissionsGranted) {
+                            locationPermissionsState.launchMultiplePermissionRequest()
+                        } else {
+                            isLocating = true
+                            userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
+                            isLocating = false
+                        }
                     }
                 }) {
                     Text("去授权")
@@ -446,10 +470,25 @@ private suspend fun fetchCurrentLocation(context: Context): Location? {
         try {
             val client = LocationServices.getFusedLocationProviderClient(context)
             client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
+                ?: client.lastLocation.await()
         } catch (_: Exception) {
             null
         }
     }
+}
+
+@Suppress("MissingPermission")
+private suspend fun fetchCurrentLocationWithRetry(
+    context: Context,
+    maxAttempts: Int = 3,
+    retryDelayMs: Long = 600L
+): Location? {
+    repeat(maxAttempts) { attempt ->
+        val location = fetchCurrentLocation(context)
+        if (location != null) return location
+        if (attempt < maxAttempts - 1) delay(retryDelayMs)
+    }
+    return null
 }
 
 @Composable

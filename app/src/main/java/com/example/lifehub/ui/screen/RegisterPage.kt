@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.lifehub.data.UserSession
+import com.example.lifehub.ui.feedback.AppMessageCenter
+import com.example.lifehub.ui.feedback.toFriendlyMessage
 import com.example.lifehub.ui.theme.ErrorRed
 import com.example.lifehub.viewmodel.RegisterState
 import com.example.lifehub.viewmodel.UserViewModel
@@ -78,6 +80,14 @@ fun RegisterPage(
         var agreementChecked by remember { mutableStateOf(true) }
         var isLoading by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
+        val canSubmit =
+                agreementChecked &&
+                        nickname.isNotBlank() &&
+                        nickname.length <= 50 &&
+                        password.isNotBlank() &&
+                        password.length in 6..128 &&
+                        confirmPassword.isNotBlank() &&
+                        password == confirmPassword
 
         val registerState by viewModel.registerState.collectAsState()
 
@@ -90,10 +100,16 @@ fun RegisterPage(
                                         nickname = nickname
                                 )
                                 isLoading = false
+                                AppMessageCenter.success("注册成功")
                                 onRegisterSuccess(state.userId)
                         }
                         is RegisterState.Error -> {
-                                errorMessage = state.message
+                                val friendlyMessage = when {
+                                        state.message.contains("已存在", ignoreCase = true) -> "用户名已存在"
+                                        else -> toFriendlyMessage(state.message, "注册失败")
+                                }
+                                errorMessage = friendlyMessage
+                                AppMessageCenter.error(friendlyMessage)
                                 isLoading = false
                         }
                         is RegisterState.Loading -> {
@@ -276,34 +292,42 @@ fun RegisterPage(
                                                 when {
                                                         !agreementChecked -> {
                                                                 errorMessage = "请先阅读并同意用户协议与隐私政策"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                         nickname.isBlank() -> {
                                                                 errorMessage = "请输入用户昵称"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                         nickname.length > 50 -> {
                                                                 errorMessage = "昵称不能超过50个字符"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                         password.isBlank() -> {
                                                                 errorMessage = "请输入密码"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                         password.length < 6 -> {
                                                                 errorMessage = "密码至少需要6位"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                         password.length > 128 -> {
                                                                 errorMessage = "密码不能超过128个字符"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                         confirmPassword.isBlank() -> {
                                                                 errorMessage = "请确认密码"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                         password != confirmPassword -> {
                                                                 errorMessage = "两次输入的密码不一致"
+                                                                AppMessageCenter.error(errorMessage!!)
                                                                 return@Button
                                                         }
                                                 }
@@ -313,11 +337,13 @@ fun RegisterPage(
                                                 viewModel.register(nickname, password)
                                         },
                                         modifier = Modifier.fillMaxWidth().height(56.dp),
-                                        enabled = !isLoading,
+                                        enabled = !isLoading && canSubmit,
                                         colors =
                                                 ButtonDefaults.buttonColors(
-                                                        containerColor = Color(0xFFB7E4E9),
-                                                        disabledContainerColor = Color(0xFFD6E7E9)
+                                                        containerColor = Color(0xFF1F7087),
+                                                        contentColor = Color.White,
+                                                        disabledContainerColor = Color(0xFFE4EBF1),
+                                                        disabledContentColor = Color(0xFF96A5B2)
                                                 ),
                                         shape = RoundedCornerShape(28.dp)
                                 ) {
@@ -330,7 +356,7 @@ fun RegisterPage(
                                         } else {
                                                 Text(
                                                         text = "注册",
-                                                        color = Color.White,
+                                                        color = Color.Black,
                                                         fontSize = 17.sp,
                                                         fontWeight = FontWeight.SemiBold
                                                 )

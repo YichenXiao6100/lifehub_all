@@ -30,6 +30,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
+import com.example.lifehub.ui.feedback.AppMessageCenter
+import com.example.lifehub.ui.feedback.toFriendlyMessage
 import com.example.lifehub.ui.theme.*
 import com.example.lifehub.viewmodel.LoginState
 import com.example.lifehub.viewmodel.UserViewModel
@@ -50,6 +52,7 @@ fun LoginPage(
         var agreementChecked by remember { mutableStateOf(true) }
         var isLoading by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
+        val canSubmit = nickname.isNotBlank() && password.isNotBlank() && agreementChecked
 
         // 观察登录状态
         val loginState by viewModel.loginState.collectAsState()
@@ -65,10 +68,17 @@ fun LoginPage(
                                         nickname = state.nickname
                                 )
                                 isLoading = false
+                                AppMessageCenter.success("登录成功")
                                 onLoginSuccess(state.userId)
                         }
                         is LoginState.Error -> {
-                                errorMessage = state.message
+                                val friendlyMessage = when {
+                                        state.message.contains("昵称", ignoreCase = true) && state.message.contains("密码", ignoreCase = true) -> "密码或者昵称错误"
+                                        state.message.contains("不存在", ignoreCase = true) -> "密码或者昵称错误"
+                                        else -> toFriendlyMessage(state.message, "登录失败")
+                                }
+                                errorMessage = friendlyMessage
+                                AppMessageCenter.error(friendlyMessage)
                                 isLoading = false
                         }
                         is LoginState.Loading -> {
@@ -208,14 +218,17 @@ fun LoginPage(
                                         onClick = {
                                                 if (!agreementChecked) {
                                                         errorMessage = "请先阅读并同意用户协议与隐私政策"
+                                                        AppMessageCenter.error(errorMessage!!)
                                                         return@Button
                                                 }
                                                 if (nickname.isBlank()) {
                                                         errorMessage = "请输入昵称"
+                                                        AppMessageCenter.error(errorMessage!!)
                                                         return@Button
                                                 }
                                                 if (password.isBlank()) {
                                                         errorMessage = "请输入密码"
+                                                        AppMessageCenter.error(errorMessage!!)
                                                         return@Button
                                                 }
                                                 errorMessage = null
@@ -223,11 +236,13 @@ fun LoginPage(
                                                 viewModel.login(nickname, password)
                                         },
                                         modifier = Modifier.fillMaxWidth().height(56.dp),
-                                        enabled = !isLoading,
+                                        enabled = !isLoading && canSubmit,
                                         colors =
                                                 ButtonDefaults.buttonColors(
-                                                        containerColor = Color(0xFFB7E4E9),
-                                                        disabledContainerColor = Color(0xFFD6E7E9)
+                                                        containerColor = Color(0xFF1F7087),
+                                                        contentColor = Color.White,
+                                                        disabledContainerColor = Color(0xFFE4EBF1),
+                                                        disabledContentColor = Color(0xFF96A5B2)
                                                 ),
                                         shape = RoundedCornerShape(28.dp)
                                 ) {

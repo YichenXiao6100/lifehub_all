@@ -4,6 +4,11 @@ package com.example.lifehub.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+//import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -12,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -21,7 +28,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.ui.components.GlassCard
+import com.example.lifehub.ui.feedback.AppMessageCenter
+import com.example.lifehub.ui.feedback.AppMessage
+import com.example.lifehub.ui.feedback.AppMessageType
 import com.example.lifehub.ui.screen.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** 底部导航栏项目 */
 sealed class BottomNavItem(val screen: Screen, val label: String, val icon: ImageVector) {
@@ -36,6 +48,7 @@ sealed class BottomNavItem(val screen: Screen, val label: String, val icon: Imag
 @Composable
 fun MainNavigation() {
     val navController = rememberNavController()
+    var topMessage by remember { mutableStateOf<AppMessage?>(null) }
     val bottomNavItems =
             listOf(
                     BottomNavItem.Home,
@@ -59,7 +72,18 @@ fun MainNavigation() {
         }
     }
 
-    Scaffold(
+    LaunchedEffect(Unit) {
+        AppMessageCenter.messages.collectLatest { message ->
+            topMessage = message
+            delay(2200)
+            if (topMessage == message) {
+                topMessage = null
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
             bottomBar = {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
@@ -139,12 +163,12 @@ fun MainNavigation() {
                     }
                 }
             }
-    ) { innerPadding ->
-        NavHost(
+        ) { innerPadding ->
+            NavHost(
                 navController = navController,
                 startDestination = Screen.Splash.route,
                 modifier = Modifier.padding(innerPadding)
-        ) {
+            ) {
             composable(Screen.Splash.route) { SplashPage(navController) }
             composable(Screen.Home.route) { HomePage(navController = navController) }
 
@@ -359,6 +383,41 @@ fun MainNavigation() {
                     navController = navController,
                     planId = planId
                 )
+            }
+            }
+        }
+
+        topMessage?.let { message ->
+            val (icon, accent) = when (message.type) {
+                AppMessageType.SUCCESS -> Icons.Default.CheckCircle to Color(0xFF169A6E)
+                AppMessageType.ERROR -> Icons.Default.Error to Color(0xFFD84A4A)
+                AppMessageType.INFO -> Icons.Default.Info to Color(0xFF3D6EA8)
+            }
+
+            GlassCard(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(16.dp),
+                elevation = 14.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent
+                    )
+                    Text(
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

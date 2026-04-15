@@ -163,11 +163,7 @@ fun CameraPage(navController: NavController) {
                                         horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                         Text("AI拍照识别菜单", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                        Text(
-                                                "端侧优先 · 云端兜底",
-                                                color = Color.White.copy(alpha = 0.72f),
-                                                fontSize = 12.sp
-                                        )
+
                                 }
 
                                 Surface(
@@ -407,7 +403,7 @@ fun CameraPage(navController: NavController) {
                                                                 Text(
                                                                         text =
                                                                                 "AI正在分析菜品，可能需要较长时间，请耐心等待",
-                                                                        color = Color(0xFFC4CAD4),
+                                                                        color = Color.Black,
                                                                         fontSize = 12.sp
                                                                 )
                                                         }

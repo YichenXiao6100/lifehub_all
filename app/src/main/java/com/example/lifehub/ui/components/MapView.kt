@@ -5,8 +5,11 @@ import android.os.Bundle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -341,6 +344,21 @@ fun AMapComposeView(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+
+                Text(
+                    text = "审图号：GS(2024)1158号 地图来源：高德地图",
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 10.dp, bottom = 10.dp)
+                        .background(
+                            color = ComposeColor.White.copy(alpha = 0.82f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = ComposeColor(0xFF4A5564),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp
+                )
             }
         }
     }
