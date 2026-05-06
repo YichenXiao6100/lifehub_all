@@ -12,6 +12,7 @@ docker system prune (-a)
 
 # image的构建
 docker build --platform <> -t 镜像名字 .
+linux/amd64
 
 # 容器的运行和管理
 ## 1.容器的运行

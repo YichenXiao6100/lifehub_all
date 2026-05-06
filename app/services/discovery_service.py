@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -281,9 +283,16 @@ def _parse_html_article_list(html_text: str, source: _FeedSource) -> list[Discov
 
 def _fetch_source(source: _FeedSource) -> list[DiscoveryArticleSummary]:
     try:
-        resp = requests.get(
+        # 使用带重试的session以提高短暂网络波动时的成功率
+        session = requests.Session()
+        retries = Retry(total=2, backoff_factor=0.5, status_forcelist=(429, 500, 502, 503, 504))
+        adapter = HTTPAdapter(max_retries=retries)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+
+        resp = session.get(
             source.url,
-            timeout=4,  # 减少到4秒，避免长时间阻塞
+            timeout=6,  # 增加少许超时以容忍慢响应
             headers={
                 "User-Agent": "LifeHub/1.0 (+https://example.com)",
                 "Accept": "application/rss+xml,application/xml,text/xml,text/html;q=0.9,*/*;q=0.8",

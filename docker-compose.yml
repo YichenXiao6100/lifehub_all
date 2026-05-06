@@ -35,7 +35,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: lifehub-backend:latest
+    image: lifehub:latest
     container_name: lifehub-backend
     restart: unless-stopped
     depends_on:
@@ -50,15 +50,22 @@ services:
       DB_USER: root
       DB_PASSWORD: ${DB_PASSWORD:-Zyu050429000}
       DB_NAME: ${DB_NAME:-lifehub}
+      ARK_API_KEY: ${ARK_API_KEY:-}
+      AMAP_KEY: ${AMAP_KEY:-}
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
       VOLC_ACCESS_KEY: ${VOLC_ACCESS_KEY:-}
       VOLC_SECRET_KEY: ${VOLC_SECRET_KEY:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-lifehub-secret-key-change-in-production-2026}
+      # 解决云端下载 HuggingFace 模型慢或无法连接的问题
+      HF_ENDPOINT: "https://hf-mirror.com"
+      # 禁用 Telemetry 遥测（可选）
+      ANONYMIZED_TELEMETRY: "False"
     ports:
       - "8000:8000"
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads
+      - ./model_cache:/root/.cache # 将模型缓存挂载到宿主机，避免容器重启重新下载
 
 volumes:
   mysql_data:

@@ -565,7 +565,7 @@ class FoodAIService():
             return []
 
 
-    def extract_before_meal_features(self, image_base64: str) -> dict:
+    def extract_before_meal_features(self, image_base64: str, user_id: Optional[int] = None) -> dict:
         """
         从餐前图片中提取特征信息（菜品识别、份量估算、热量估算）
 
@@ -598,7 +598,7 @@ class FoodAIService():
 
         return self._extract_before_meal_features_with_ark(image_base64, user_id=user_id)
 
-    def _extract_before_meal_features_with_ark(self, image_base64: str) -> dict:
+    def _extract_before_meal_features_with_ark(self, image_base64: str, user_id: Optional[int] = None) -> dict:
         """使用豆包AI从餐前图片提取特征（Phase 57: 支持模板服务）"""
         _bf_start = time.time()
         try:
@@ -671,6 +671,7 @@ class FoodAIService():
                     success=True,
                     latency_ms=_bf_latency,
                     output_summary=f"dishes={len(result.get('dishes', []))}, calories={result.get('total_estimated_calories')}",
+                    user_id=user_id,
                 )
                 return result
             else:
@@ -686,6 +687,7 @@ class FoodAIService():
                 success=False,
                 latency_ms=_bf_latency,
                 error_message=str(e),
+                user_id=user_id,
             )
             print(f"餐前图片特征提取失败: {str(e)}")
             import traceback
