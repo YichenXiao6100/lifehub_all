@@ -29,6 +29,7 @@ class TripPlan(Base):
         default="planning",
         comment="状态: planning/ongoing/done"
     )
+    ai_explanation = Column(String(2000), comment="AI生成解释说明（向用户解释思考过程、获取信息、推荐理由等）")
     created_at = Column(TIMESTAMP, server_default=func.now(), comment="创建时间")
 
     # 关联关系

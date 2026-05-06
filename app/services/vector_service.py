@@ -1,12 +1,14 @@
 """
-向量数据库服务。
+向量数据库服务（LangChain Chroma）。
 """
 
 import logging
 import os
-import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+from langchain_chroma import Chroma
+
+from app.services.embedding_service import get_embedding_service
 from app.utils.runtime_env import configure_runtime_environment
 
 logger = logging.getLogger(__name__)
@@ -16,47 +18,67 @@ DEFAULT_DB_PATH = os.path.join(
     "data",
     "chroma_db",
 )
-DEFAULT_DIMENSION = 1024
 DEFAULT_METRIC_TYPE = "cosine"
 
 
 class VectorService:
-    def __init__(self, db_path: Optional[str] = None):
+    def __init__(self, db_path: Optional[str] = None, embedding_service=None):
         self._db_path = db_path or DEFAULT_DB_PATH
+        self._embedding_service = embedding_service or get_embedding_service()
         self._client = None
-        self._collection_dims: Dict[str, int] = {}
+        self._stores: Dict[Tuple[str, str], Chroma] = {}
 
     def _ensure_client(self):
         if self._client is not None:
             return
         configure_runtime_environment()
         import chromadb
-        from chromadb.config import Settings
 
         os.makedirs(self._db_path, exist_ok=True)
-        self._client = chromadb.PersistentClient(
-            path=self._db_path,
-            settings=Settings(anonymized_telemetry=False),
+        self._client = chromadb.PersistentClient(path=self._db_path)
+
+    def _store_key(self, collection_name: str, persist_directory: str) -> Tuple[str, str]:
+        return (collection_name, persist_directory)
+
+    def get_store(
+        self,
+        collection_name: str,
+        embedding_service=None,
+        persist_directory: Optional[str] = None,
+        metric_type: str = DEFAULT_METRIC_TYPE,
+        description: str = "",
+        force_new: bool = False,
+    ) -> Chroma:
+        persist_directory = persist_directory or self._db_path
+        key = self._store_key(collection_name, persist_directory)
+        if not force_new and key in self._stores:
+            return self._stores[key]
+
+        if force_new and key in self._stores:
+            self._stores.pop(key, None)
+
+        chroma_metric = metric_type.lower() if metric_type.lower() in ("cosine", "l2", "ip") else "cosine"
+        store = Chroma(
+            collection_name=collection_name,
+            embedding_function=embedding_service or self._embedding_service,
+            persist_directory=persist_directory,
+            collection_metadata={
+                "hnsw:space": chroma_metric,
+                "description": description or f"LifeHub RAG 集合: {collection_name}",
+            },
         )
+        if force_new:
+            store.reset_collection()
+        self._stores[key] = store
+        return store
 
     def create_collection(
         self,
         collection_name: str,
-        dimension: int = DEFAULT_DIMENSION,
         metric_type: str = DEFAULT_METRIC_TYPE,
         description: str = "",
     ) -> bool:
-        self._ensure_client()
-        chroma_metric = metric_type.lower() if metric_type.lower() in ("cosine", "l2", "ip") else "cosine"
-        self._client.get_or_create_collection(
-            name=collection_name,
-            metadata={
-                "hnsw:space": chroma_metric,
-                "dimension": dimension,
-                "description": description or f"LifeHub RAG 集合: {collection_name}",
-            },
-        )
-        self._collection_dims[collection_name] = dimension
+        self.get_store(collection_name, metric_type=metric_type, description=description)
         return True
 
     def drop_collection(self, collection_name: str) -> bool:
@@ -64,7 +86,9 @@ class VectorService:
         if not self.has_collection(collection_name):
             return True
         self._client.delete_collection(collection_name)
-        self._collection_dims.pop(collection_name, None)
+        for key in list(self._stores.keys()):
+            if key[0] == collection_name:
+                self._stores.pop(key, None)
         return True
 
     def has_collection(self, collection_name: str) -> bool:
@@ -78,87 +102,69 @@ class VectorService:
     def insert(
         self,
         collection_name: str,
-        vectors: List[List[float]],
         texts: List[str],
         metadatas: Optional[List[Dict[str, Any]]] = None,
+        embedding_service=None,
+        persist_directory: Optional[str] = None,
     ) -> List[str]:
-        if len(vectors) != len(texts):
-            raise ValueError(f"向量数量({len(vectors)})与文本数量({len(texts)})不一致")
-        if metadatas is not None and len(metadatas) != len(vectors):
-            raise ValueError(f"元数据数量({len(metadatas)})与向量数量({len(vectors)})不一致")
+        store = self.get_store(
+            collection_name,
+            embedding_service=embedding_service,
+            persist_directory=persist_directory,
+        )
+        return store.add_texts(texts=texts, metadatas=metadatas)
 
-        self._ensure_client()
-        collection = self._client.get_collection(collection_name)
-        ids = [str(uuid.uuid4()) for _ in range(len(vectors))]
-
-        import json
-
-        safe_metadatas = []
-        if metadatas is None:
-            safe_metadatas = [{"_raw": "{}"} for _ in range(len(vectors))]
-        else:
-            for meta in metadatas:
-                safe_meta = {}
-                for k, v in meta.items():
-                    safe_meta[k] = v if isinstance(v, (str, int, float, bool)) else json.dumps(v, ensure_ascii=False)
-                if not safe_meta:
-                    safe_meta["_raw"] = "{}"
-                safe_metadatas.append(safe_meta)
-
-        collection.add(ids=ids, embeddings=vectors, documents=texts, metadatas=safe_metadatas)
-        return ids
-
-    def insert_single(self, collection_name: str, vector: List[float], text: str, metadata: Optional[Dict[str, Any]] = None) -> str:
-        ids = self.insert(collection_name, [vector], [text], [metadata or {}])
+    def insert_single(
+        self,
+        collection_name: str,
+        text: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        embedding_service=None,
+        persist_directory: Optional[str] = None,
+    ) -> str:
+        ids = self.insert(
+            collection_name,
+            texts=[text],
+            metadatas=[metadata or {}],
+            embedding_service=embedding_service,
+            persist_directory=persist_directory,
+        )
         return ids[0] if ids else ""
 
     def search(
         self,
         collection_name: str,
-        query_vector: List[float],
+        query_text: str,
         top_k: int = 5,
-        filter_expr: Optional[Dict] = None,
-        output_fields: Optional[List[str]] = None,
+        persist_directory: Optional[str] = None,
+        embedding_service=None,
     ) -> List[Dict[str, Any]]:
-        self._ensure_client()
-        collection = self._client.get_collection(collection_name)
-        kwargs = {
-            "query_embeddings": [query_vector],
-            "n_results": top_k,
-            "include": ["documents", "metadatas", "distances"],
-        }
-        if filter_expr and isinstance(filter_expr, dict):
-            kwargs["where"] = filter_expr
-        results = collection.query(**kwargs)
-
+        store = self.get_store(
+            collection_name,
+            embedding_service=embedding_service,
+            persist_directory=persist_directory,
+        )
+        results = store.similarity_search_with_score(query_text, k=top_k)
         parsed = []
-        if results and results.get("ids"):
-            ids_list = results["ids"][0]
-            docs = results.get("documents", [[]])[0]
-            metas = results.get("metadatas", [[]])[0]
-            dists = results.get("distances", [[]])[0]
-            for i, doc_id in enumerate(ids_list):
-                meta = metas[i] if i < len(metas) else {}
-                if meta and meta.get("_raw") == "{}":
-                    meta = {}
-                parsed.append(
-                    {
-                        "id": doc_id,
-                        "distance": dists[i] if i < len(dists) else None,
-                        "text": docs[i] if i < len(docs) else "",
-                        "metadata": meta,
-                    }
-                )
+        for doc, score in results:
+            parsed.append(
+                {
+                    "id": doc.metadata.get("id", ""),
+                    "distance": float(score),
+                    "text": doc.page_content,
+                    "metadata": doc.metadata,
+                }
+            )
         return parsed
 
-    def delete_by_ids(self, collection_name: str, ids: List[str]) -> bool:
-        self._ensure_client()
-        self._client.get_collection(collection_name).delete(ids=ids)
+    def delete_by_ids(self, collection_name: str, ids: List[str], persist_directory: Optional[str] = None) -> bool:
+        store = self.get_store(collection_name, persist_directory=persist_directory)
+        store._collection.delete(ids=ids)
         return True
 
-    def delete_by_filter(self, collection_name: str, filter_expr: Dict) -> bool:
-        self._ensure_client()
-        self._client.get_collection(collection_name).delete(where=filter_expr)
+    def delete_by_filter(self, collection_name: str, filter_expr: Dict, persist_directory: Optional[str] = None) -> bool:
+        store = self.get_store(collection_name, persist_directory=persist_directory)
+        store._collection.delete(where=filter_expr)
         return True
 
     def get_collection_stats(self, collection_name: str) -> Dict[str, Any]:
@@ -171,13 +177,13 @@ class VectorService:
         return {
             "db_path": self._db_path,
             "connected": self._client is not None,
-            "backend": "chromadb",
+            "backend": "langchain_chroma",
             "collections": self.list_collections() if self._client else [],
         }
 
     def close(self):
         self._client = None
-        self._collection_dims.clear()
+        self._stores.clear()
 
 
 _default_instance: Optional[VectorService] = None

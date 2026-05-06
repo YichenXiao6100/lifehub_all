@@ -171,6 +171,7 @@ def _tool_persist_trip(
         end_date=end_date,
         travelers=trip_data.get("travelers", ["本人"]),
         status="planning",
+        ai_explanation=trip_data.get("aiExplanation"),
     )
 
     trip_plan = trip_plan_crud.create_trip_plan(db, trip_plan)
@@ -369,6 +370,7 @@ def _trip_plan_to_data(
         startDate=trip_plan.start_date.strftime("%Y-%m-%d"),
         endDate=trip_plan.end_date.strftime("%Y-%m-%d"),
         items=items_data,
+        aiExplanation=trip_plan.ai_explanation,
     )
 
 

@@ -57,20 +57,10 @@ class EmbeddingService(Embeddings):
     def embed_texts(self, texts: List[str], is_query: bool = False, normalize: bool = True) -> List[List[float]]:
         if not texts:
             return []
-        if is_query:
-            texts = [f"为这个句子生成表示以用于检索相关文章：{text}" for text in texts]
-        embeddings = self.embed_documents(texts)
-        if not normalize:
-            return embeddings
-        normalized = []
-        for vector in embeddings:
-            arr = np.asarray(vector, dtype=np.float32)
-            norm = float(np.linalg.norm(arr))
-            normalized.append((arr / norm).tolist() if norm else arr.tolist())
-        return normalized
+        return self.embed_documents(texts)
 
     def embed_text(self, text: str, is_query: bool = False, normalize: bool = True) -> List[float]:
-        return self.embed_texts([text], is_query=is_query, normalize=normalize)[0]
+        return self.embed_query(text)
 
     def compute_similarity(self, vec_a: List[float], vec_b: List[float]) -> float:
         a = np.asarray(vec_a, dtype=np.float32)

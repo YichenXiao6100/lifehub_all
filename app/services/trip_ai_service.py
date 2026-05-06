@@ -16,7 +16,7 @@ import re
 import base64
 import time
 import tempfile
-from typing import List, Optional, Tuple, Dict
+from typing import List, Optional, Tuple, Dict, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
@@ -422,15 +422,12 @@ class TripAIService():
                 geo_info.get("province"),
             ]
             location_desc = "、".join([part for part in location_parts if part]) or geo_info.get("full_address", "")
-            city_name = geo_info.get("city") or "该城市"
             location_context = f"""
 用户地理定位信息：{location_desc}
 重要提示：
-1. 请根据用户所在城市和区域，在placeName字段中生成具体、真实的地点名称（如"{city_name}中央公园"、"{city_name}滨江健身步道"、"{city_name}XX体育中心"等）
-2. 不要使用"附近公园"、"附近步道"这样的模糊描述，要生成具体的地点名称，并包含城市信息
-3. 可以根据用户所在城市和区域特征生成合理的地点名称
-4. **地点多样性**：如果有多个运动节点，每个节点的placeName必须不同，要推荐不同的运动地点
-5. 所有地点名称都应该包含城市信息，例如"{city_name}XX公园"、"{city_name}XX健身步道"等
+1. placeName 仅填占位名称（如"运动场所"），不要编造具体地点
+2. placeType 必须准确表达运动类型（walking/running/cycling/gym/swimming等）
+3. 多个节点可有不同 placeType，表达多样化运动
 """
         elif user_location and user_location.get("latitude") is not None and user_location.get("longitude") is not None:
             lat = user_location["latitude"]
@@ -438,9 +435,8 @@ class TripAIService():
             location_context = f"""
 用户GPS位置：纬度 {lat:.6f}, 经度 {lon:.6f}
 重要提示：
-1. 请根据用户位置信息，在placeName字段中生成具体、真实的地点名称（如"XX公园"、"XX健身步道"、"XX体育中心"等）
-2. 不要使用"附近公园"、"附近步道"这样的模糊描述，要生成具体的地点名称
-3. **地点多样性**：如果有多个运动节点，每个节点的placeName必须不同，要推荐不同的运动地点
+1. placeName 仅填占位名称（如"运动场所"），不要编造具体地点
+2. placeType 必须准确表达运动类型（walking/running/cycling/gym/swimming等）
 """
 
         # 如果没有提供日期，使用今天的日期
@@ -463,10 +459,6 @@ class TripAIService():
         title_hint = f"""
 重要：title字段必须根据用户查询内容生成个性化、有意义的标题，不要总是使用"餐后运动计划"。
 标题应该：
-- 反映运动类型（如"周末慢跑计划"、"散步健身计划"）
-- 反映时间特征（如"周末运动计划"、"三日运动计划"）
-- 反映地点特征（如"公园健走计划"、"健身房训练计划"）
-- 简洁明了，10-15个字左右
 示例：如果用户查询"周末慢跑"，标题可以是"周末慢跑健身计划"；如果查询"餐后散步30分钟"，标题可以是"餐后散步计划"
 """
 
@@ -496,14 +488,15 @@ class TripAIService():
 5. 每个节点包含：
    - dayIndex: 第几天（从1开始）
    - startTime: 开始时间（HH:mm格式）
-   - placeName: 运动地点名称（具体名称，禁止"附近"等模糊词）
+    - placeName: 占位名称（如"运动场所"或"待匹配地点"）
    - placeType: walking/running/cycling/jogging/park/gym/indoor/outdoor
    - duration: 运动时长（分钟，必须与用户指定一致）
    - cost: 预计消耗卡路里（kcal）
    - notes: 运动建议
 6. title个性化，反映运动内容。
-7. 不同节点的placeName应各不相同。
+7. 不同节点允许使用相同占位名称。
 8. 运动类型有walking/running/cycling/jogging/park/gym/indoor/outdoor/swiming/hiking等，如果用户明确指定运动地点和类型则听用户的，否则运动类型尽量从这里面选择。
+9. 生成aiExplanation字段，用于向用户解释思考过程、获取的信息、推荐理由等内容。
 
 仅返回JSON，不要其他解释。
 
@@ -513,11 +506,12 @@ class TripAIService():
     "destination": "{destination}",
     "startDate": "{start_date}",
     "endDate": "{end_date}",
+    "aiExplanation": "作为AI，我提取了您的GPS定位...，获取了您的个人信息(体重，健康计划，今日摄入等)...基于您的XXX需求，为您规划了在周边XX米内的YY活动...",
     "items": [
         {{
             "dayIndex": 1,
             "startTime": "19:00",
-            "placeName": "具体地点A",
+            "placeName": "运动场所",
             "placeType": "walking",
             "duration": 15,
             "cost": 50,
@@ -584,12 +578,8 @@ class TripAIService():
                     if "travelers" not in trip_data:
                         trip_data["travelers"] = ["本人"]
 
-                    trip_data = self._ensure_specific_locations(trip_data, user_location, city_prefix=final_city)
-                    logger.info(f"[PlanGen] after _ensure_specific_locations: items={len(trip_data.get('items', []))}")
-                    trip_data = self._normalize_plan_locations(trip_data, city_prefix=final_city)
-                    logger.info(f"[PlanGen] after _normalize_plan_locations: items={len(trip_data.get('items', []))}")
-                    trip_data = self._ensure_location_diversity(trip_data)
-                    logger.info(f"[PlanGen] after _ensure_location_diversity: items={len(trip_data.get('items', []))}")
+                    trip_data = self._apply_placeholders(trip_data)
+                    trip_data = self._apply_poi_hints(trip_data, query)
                     trip_data = self._adjust_plan_durations(trip_data, intent, query)
                     logger.info(f"[PlanGen] after _adjust_plan_durations: items={len(trip_data.get('items', []))}, durations={[it.get('duration') for it in trip_data.get('items', [])]}")
                     trip_data = self._adjust_plan_times(trip_data, intent, query)
@@ -1044,6 +1034,72 @@ class TripAIService():
             seen.add(cleaned)
         return trip_data
 
+    def _apply_placeholders(self, trip_data: dict) -> dict:
+        """用占位名称替换LLM生成的地点，避免幻觉影响POI匹配。"""
+        items = trip_data.get("items") or []
+        for item in items:
+            place_type = (item.get("placeType") or "walking").lower()
+            item["placeName"] = self._placeholder_place_name(place_type)
+        return trip_data
+
+    def _placeholder_place_name(self, place_type: str) -> str:
+        mapping = {
+            "walking": "健身步道",
+            "running": "跑步道",
+            "cycling": "骑行道",
+            "jogging": "慢跑道",
+            "park": "公园",
+            "gym": "健身房",
+            "indoor": "室内运动场",
+            "outdoor": "户外运动场",
+            "swimming": "游泳馆",
+            "hiking": "登山步道",
+            "yoga": "瑜伽馆",
+        }
+        return mapping.get(place_type, "运动场所")
+
+    def _apply_poi_hints(self, trip_data: dict, query: str) -> dict:
+        """为每个节点补充POI检索提示，提升匹配准确度与多样性。"""
+        items = trip_data.get("items") or []
+        for item in items:
+            place_type = (item.get("placeType") or "walking").lower()
+            hints = self._poi_hints_for_type(place_type, query)
+            item["poi_keywords"] = hints["keywords"]
+            item["poi_types"] = hints["poi_types"]
+        return trip_data
+
+    def _poi_hints_for_type(self, place_type: str, query: str) -> Dict[str, Any]:
+        keyword_map = {
+            "walking": ["公园", "步道", "广场", "绿道"],
+            "running": ["跑步道", "体育场", "田径场"],
+            "cycling": ["骑行道", "绿道", "自行车"],
+            "jogging": ["跑步道", "公园", "体育场"],
+            "park": ["公园", "森林公园"],
+            "gym": ["健身房", "健身中心", "体育馆"],
+            "indoor": ["体育馆", "健身房", "羽毛球馆", "游泳馆"],
+            "outdoor": ["公园", "广场", "步道"],
+            "swimming": ["游泳馆", "游泳池"],
+            "hiking": ["登山", "步道", "森林公园"],
+            "yoga": ["瑜伽", "健身中心"],
+        }
+        poi_type_map = {
+            "walking": "110100|110101|110105",
+            "running": "080101|110100|110101|080100",
+            "cycling": "110100|110101",
+            "park": "110100|110101|110105",
+            "gym": "080100|080101|080108|080111|080104",
+            "indoor": "080111|080101|080103|080104|080112",
+            "outdoor": "110100|110101|110105|080108",
+            "jogging": "110100|110101|110105",
+            "hiking": "110101|110200|190203|190206",
+            "swimming": "080110",
+            "yoga": "080108|080111",
+        }
+        return {
+            "keywords": keyword_map.get(place_type, ["公园", "步道", "广场"]),
+            "poi_types": poi_type_map.get(place_type),
+        }
+
     def _enrich_plan_with_poi(self, trip_data: dict, user_location: Optional[dict]) -> dict:
         """用高德POI真实地点替换LLM生成的placeName，确保地点真实可标注。"""
         if not user_location:
@@ -1064,9 +1120,9 @@ class TripAIService():
             if not items:
                 return trip_data
 
-            logger.info(f"[PlanGen] before POI enrich: items={len(items)}")
+            print(f"[PlanGen] before POI enrich: items={len(items)}")
             enriched_items = poi_svc.search_diverse_for_plan(lat, lng, items, radius=5000)
-            logger.info(f"[PlanGen] after POI enrich: items={len(enriched_items)}")
+            print(f"[PlanGen] after POI enrich: items={len(enriched_items)}")
             trip_data["items"] = enriched_items
         except Exception as e:
             logger.warning(f"POI地点增强失败，保留原始数据: {e}")

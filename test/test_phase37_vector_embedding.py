@@ -66,16 +66,15 @@ class TestVectorService(unittest.TestCase):
     def test_collection_insert_search_delete(self):
         from app.services.vector_service import VectorService
 
-        svc = VectorService(db_path=self.db_path)
-        self.assertTrue(svc.create_collection("demo", dimension=4))
+        svc = VectorService(db_path=self.db_path, embedding_service=FakeDashScopeEmbeddings())
+        self.assertTrue(svc.create_collection("demo"))
         ids = svc.insert(
             "demo",
-            vectors=[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]],
             texts=["alpha", "beta"],
             metadatas=[{"kind": "a"}, {"kind": "b"}],
         )
         self.assertEqual(len(ids), 2)
-        results = svc.search("demo", [1.0, 0.0, 0.0, 0.0], top_k=1)
+        results = svc.search("demo", "alpha", top_k=1)
         self.assertEqual(results[0]["text"], "alpha")
         self.assertEqual(results[0]["metadata"]["kind"], "a")
         self.assertEqual(svc.get_collection_stats("demo")["row_count"], 2)

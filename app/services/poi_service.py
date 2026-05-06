@@ -9,6 +9,7 @@ import os
 import math
 import logging
 from typing import List, Optional, Dict, Any
+import random
 
 import requests
 
@@ -153,10 +154,12 @@ class POIService:
         exercise_type: str = "walking",
         radius: int = 3000,
         limit: int = 3,
+        keywords_override: Optional[List[str]] = None,
+        poi_types_override: Optional[str] = None,
     ) -> List[POIResult]:
         """根据运动类型检索附近适合的运动地点"""
-        keywords_list = EXERCISE_TYPE_TO_POI_KEYWORDS.get(exercise_type, ["公园", "步道", "广场"])
-        poi_types = EXERCISE_TYPE_TO_POI_TYPES.get(exercise_type)
+        keywords_list = keywords_override or EXERCISE_TYPE_TO_POI_KEYWORDS.get(exercise_type, ["公园", "步道", "广场"])
+        poi_types = poi_types_override or EXERCISE_TYPE_TO_POI_TYPES.get(exercise_type)
 
         all_results: List[POIResult] = []
         seen_ids: set = set()
@@ -199,10 +202,13 @@ class POIService:
             return items
 
         used_poi_ids: set = set()
+        used_keyword_tags: set = set()
         enriched = []
 
         for item in items:
-            exercise_type = item.get("placeType") or "walking"
+            exercise_type = (item.get("placeType") or "walking").lower()
+            keywords_hint = item.get("poi_keywords") if isinstance(item.get("poi_keywords"), list) else None
+            poi_types_hint = item.get("poi_types") if isinstance(item.get("poi_types"), str) else None
 
             candidates = self.search_for_exercise(
                 latitude=latitude,
@@ -210,19 +216,21 @@ class POIService:
                 exercise_type=exercise_type,
                 radius=radius,
                 limit=8,
+                keywords_override=keywords_hint,
+                poi_types_override=poi_types_hint,
             )
 
-            chosen = None
-            for c in candidates:
-                if c.poi_id not in used_poi_ids:
-                    chosen = c
-                    break
-
-            if chosen is None and candidates:
-                chosen = candidates[0]
+            chosen = self._choose_best_candidate(
+                candidates,
+                used_poi_ids=used_poi_ids,
+                keywords=keywords_hint,
+                used_keyword_tags=used_keyword_tags,
+            )
 
             if chosen:
                 used_poi_ids.add(chosen.poi_id)
+                if keywords_hint:
+                    used_keyword_tags.add(keywords_hint[0])
                 item["place"] = chosen.to_dict()
                 item["placeName"] = chosen.name
             else:
@@ -261,6 +269,57 @@ class POIService:
             except (ValueError, TypeError):
                 continue
         return results
+
+
+    def _choose_best_candidate(
+        self,
+        candidates: List[POIResult],
+        used_poi_ids: set,
+        keywords: Optional[List[str]] = None,
+        used_keyword_tags: Optional[set] = None,
+    ) -> Optional[POIResult]:
+        if not candidates:
+            return None
+
+        filtered = [c for c in candidates if c.poi_id not in used_poi_ids]
+        if not filtered:
+            filtered = candidates
+
+        scored = []
+        for cand in filtered:
+            score = 0.0
+            name = cand.name or ""
+            type_name = cand.type_name or ""
+
+            if keywords:
+                keyword_hit = any(k in name or k in type_name for k in keywords)
+                if keyword_hit:
+                    score += 10.0
+                else:
+                    score -= 5.0
+
+                if used_keyword_tags and keywords and keywords[0] in used_keyword_tags:
+                    score -= 2.0
+
+            if cand.distance is not None:
+                score -= min(cand.distance / 1000.0, 10.0)
+
+            # Add simple random noise for diversity across requests
+            score += random.uniform(-0.5, 0.5)
+
+            scored.append((score, cand))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+
+        # Pick randomly from the top contenders if they are close in score
+        if scored:
+            top_score = scored[0][0]
+            top_cands = [c for s, c in scored if s >= top_score - 2.0]
+            if len(top_cands) > 0:
+                return random.choice(top_cands)
+            return scored[0][1]
+
+        return None
 
 
 _singleton: Optional[POIService] = None

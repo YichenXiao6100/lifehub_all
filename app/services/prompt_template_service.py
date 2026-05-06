@@ -267,6 +267,7 @@ class PromptTemplateService:
                         "destination": "武汉市洪山区",
                         "startDate": "2026-03-13",
                         "endDate": "2026-03-13",
+                        "aiExplanation": "作为AI，我提取了您的GPS定位...，获取了您的个人信息(体重，健康计划，今日摄入等)...基于您的XXX需求，为您规划了在周边XX米内的YY活动...,这有利于您...。",
                         "items": [
                             {
                                 "dayIndex": 1,
@@ -322,7 +323,8 @@ class PromptTemplateService:
                 "placeType(walking/running/cycling/jogging/park/gym/indoor/outdoor), "
                 "duration(分钟), cost(kcal), notes。\n"
                 "6. title个性化，反映运动内容。\n"
-                "7. 不同节点的placeName应各不相同。\n\n"
+                "7. 不同节点的placeName应各不相同。\n"
+                "8. 生成aiExplanation字段，向用户解释思考过程、获取信息、推荐理由等说明。\n\n"
                 "仅返回JSON，不要其他解释。\n\n"
                 "返回格式：\n"
                 '{{\n'
@@ -330,6 +332,7 @@ class PromptTemplateService:
                 '    "destination": "{destination}",\n'
                 '    "startDate": "{start_date}",\n'
                 '    "endDate": "{end_date}",\n'
+                '    "aiExplanation":  "作为AI，我提取了您的GPS定位...，获取了您的个人信息(体重，健康计划，今日摄入等)...基于您的XXX需求，为您规划了在周边XX米内的YY活动...,这有利于您...",\n'
                 '    "items": [\n'
                 '        {{\n'
                 '            "dayIndex": 1,\n'

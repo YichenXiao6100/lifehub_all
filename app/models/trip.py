@@ -107,6 +107,7 @@ class TripData(BaseModel):
     startDate: str = Field(..., description="开始日期（YYYY-MM-DD）")
     endDate: str = Field(..., description="结束日期（YYYY-MM-DD）")
     items: List[TripItemData] = Field(default_factory=list, description="行程节点列表")
+    aiExplanation: Optional[str] = Field(None, description="AI生成解释说明（向用户解释思考过程、获取信息、推荐理由等）")
     agentTrace: Optional[List[dict]] = Field(None, description="Agent执行过程追踪（仅Agent启用时返回）")
 
     class Config:

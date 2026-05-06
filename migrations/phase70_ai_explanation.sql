@@ -1,0 +1,1 @@
+ALTER TABLE trip_plan ADD COLUMN ai_explanation VARCHAR(2000) COMMENT 'AI生成解释说明（向用户解释思考过程、获取信息、推荐理由等）';

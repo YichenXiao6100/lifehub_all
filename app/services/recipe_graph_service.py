@@ -7,9 +7,8 @@ import logging
 import os
 from typing import Any, Dict, List, Optional
 
-from langchain_chroma import Chroma
-
 from app.services.embedding_service import get_embedding_service
+from app.services.vector_service import get_vector_service
 
 logger = logging.getLogger(__name__)
 
@@ -24,14 +23,19 @@ PERSIST_DIR = os.path.join(os.path.dirname(RECIPE_DATA_DIR), "chroma_db")
 
 
 class RecipeGraphService:
-    def __init__(self, vector_store: Optional[Chroma] = None, embedding_service=None, persist_directory: Optional[str] = None):
+    def __init__(self, vector_store=None, embedding_service=None, persist_directory: Optional[str] = None):
         self._embedding_service = embedding_service or get_embedding_service()
         self._persist_directory = persist_directory or PERSIST_DIR
-        self._vector_store = vector_store or Chroma(
-            collection_name=RECIPE_GRAPH_COLLECTION,
-            embedding_function=self._embedding_service,
+        self._vector_service = get_vector_service(self._persist_directory)
+        self._vector_store = vector_store or self._create_store()
+
+    def _create_store(self, force_new: bool = False):
+        return self._vector_service.get_store(
+            RECIPE_GRAPH_COLLECTION,
+            embedding_service=self._embedding_service,
             persist_directory=self._persist_directory,
-            collection_metadata={"hnsw:space": "cosine"},
+            metric_type="cosine",
+            force_new=force_new,
         )
 
     def _is_populated(self) -> bool:
@@ -90,12 +94,7 @@ class RecipeGraphService:
     def build_knowledge_base(self, data_file: Optional[str] = None, force_rebuild: bool = False) -> int:
         if force_rebuild:
             self._vector_store.delete_collection()
-            self._vector_store = Chroma(
-                collection_name=RECIPE_GRAPH_COLLECTION,
-                embedding_function=self._embedding_service,
-                persist_directory=self._persist_directory,
-                collection_metadata={"hnsw:space": "cosine"},
-            )
+            self._vector_store = self._create_store(force_new=True)
         elif self._is_populated():
             return self._vector_store._collection.count()
 
