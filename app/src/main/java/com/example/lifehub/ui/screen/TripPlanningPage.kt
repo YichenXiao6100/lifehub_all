@@ -102,6 +102,8 @@ private val PlanHeaderGlow = Color(0xFF7BD389)
 private val PlanInputBg = Color(0xFFF5FBF6)
 private val PlanWarnBg = Color(0xFFFFF4E5)
 private val PlanWarnText = Color(0xFFB06700)
+private val PlanLocateBg = Color(0xFFFFF0CC)
+private val PlanLocateText = Color(0xFF8A5200)
 
 private data class AgentMessage(
     val role: String,
@@ -320,53 +322,97 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
             shape = RoundedCornerShape(24.dp),
             shadowElevation = 4.dp
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(1.dp, PlanAccent.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp, max = 140.dp),
-                    placeholder = { Text("输入运动需求...", color = PlanSub.copy(alpha = 0.7f)) },
-                    shape = RoundedCornerShape(16.dp),
-                    singleLine = false,
-                    minLines = 1,
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                    keyboardActions = KeyboardActions(onSend = { submitPrompt() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = PlanInputBg,
-                        unfocusedContainerColor = PlanInputBg,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent
-                    )
-                )
-                IconButton(
-                    onClick = { if (!isLocating) submitPrompt() },
-                    modifier = Modifier
-                        .size(42.dp)
-                        .background(if (isLocating) PlanSub.copy(alpha = 0.45f) else PlanAccent, CircleShape)
+                if (isLocating) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = PlanLocateBg
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = PlanLocateText
+                            )
+                            Text(
+                                text = "正在获取当前位置，请稍候。按钮变为绿色后即可发送消息。",
+                                color = PlanLocateText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (isLocating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp
+                    OutlinedTextField(
+                        value = inputText,
+                        onValueChange = { inputText = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp, max = 140.dp),
+                        placeholder = { Text("输入运动需求...", color = PlanSub.copy(alpha = 0.7f)) },
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = false,
+                        minLines = 1,
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                        keyboardActions = KeyboardActions(onSend = { submitPrompt() }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = PlanInputBg,
+                            unfocusedContainerColor = PlanInputBg,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent
                         )
-                    } else {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "发送",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(
+                            onClick = { if (!isLocating) submitPrompt() },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .background(if (isLocating) PlanSub.copy(alpha = 0.45f) else PlanAccent, CircleShape)
+                        ) {
+                            if (isLocating) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "发送",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        if (isLocating) {
+                            Text(
+                                text = "定位中",
+                                color = PlanLocateText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

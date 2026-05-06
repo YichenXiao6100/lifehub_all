@@ -21,6 +21,8 @@ data class TripPlanEntity(
     val startDate: String,
     @ColumnInfo(name = "end_date")
     val endDate: String,
+    @ColumnInfo(name = "ai_explanation")
+    val aiExplanation: String? = null,
     @ColumnInfo(name = "items_json")
     val itemsJson: String = "[]",
     @ColumnInfo(name = "last_synced_at")

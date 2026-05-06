@@ -177,6 +177,13 @@ fun TripDetailPage(
                                                 contentPadding = PaddingValues(24.dp),
                                                 verticalArrangement = Arrangement.spacedBy(24.dp)
                                         ) {
+                                                // AI生成解释说明区域
+                                                if (!tripPlan.aiExplanation.isNullOrBlank()) {
+                                                        item {
+                                                                AiExplanationCard(explanation = tripPlan.aiExplanation)
+                                                        }
+                                                }
+
                                                 // 天气卡片（暂时使用模拟数据，后续可以集成天气API）
                                                 item {
                                                         val temperatureText =
@@ -1336,4 +1343,39 @@ private fun RouteMapSection(
                         }
                 }
         }
+}
+
+@Composable
+fun AiExplanationCard(explanation: String) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "AI 规划说明",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "AI 规划说明",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = explanation,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                lineHeight = 22.sp
+            )
+        }
+    }
 }

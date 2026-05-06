@@ -31,7 +31,7 @@ import com.example.lifehub.data.local.entity.UserEntity
         ChatSessionEntity::class,
         ChatMessageEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -61,11 +61,48 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         private fun buildDatabase(context: Context): AppDatabase {
+            val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+                override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    database.execSQL("""
+                        CREATE TABLE IF NOT EXISTS `chat_sessions` (
+                            `session_id` INTEGER NOT NULL,
+                            `user_id` INTEGER NOT NULL,
+                            `title` TEXT NOT NULL,
+                            `started_at` INTEGER NOT NULL,
+                            `ended_at` INTEGER,
+                            `status` TEXT NOT NULL,
+                            `last_synced_at` INTEGER NOT NULL,
+                            PRIMARY KEY(`session_id`)
+                        )
+                    """)
+                    database.execSQL("""
+                        CREATE TABLE IF NOT EXISTS `chat_messages` (
+                            `message_id` INTEGER NOT NULL,
+                            `session_id` INTEGER NOT NULL,
+                            `sender` TEXT NOT NULL,
+                            `content` TEXT NOT NULL,
+                            `message_type` TEXT NOT NULL,
+                            `related_data` TEXT,
+                            `created_at` INTEGER NOT NULL,
+                            `last_synced_at` INTEGER NOT NULL,
+                            PRIMARY KEY(`message_id`)
+                        )
+                    """)
+                }
+            }
+
+            val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+                override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    database.execSQL("ALTER TABLE `trip_plans` ADD COLUMN `ai_explanation` TEXT")
+                }
+            }
+
             return Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 DATABASE_NAME
             )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration()
                 .build()
         }

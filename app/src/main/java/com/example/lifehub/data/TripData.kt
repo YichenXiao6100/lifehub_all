@@ -9,6 +9,7 @@ data class TripPlan(
         @SerializedName("destination") val destination: String?,
         @SerializedName("startDate") val startDate: String,
         @SerializedName("endDate") val endDate: String,
+        @SerializedName("aiExplanation") val aiExplanation: String? = null,
         @SerializedName("items") val items: List<TripItem> = emptyList(),
         @SerializedName("agentTrace") val agentTrace: List<AgentTraceStep>? = null
 )

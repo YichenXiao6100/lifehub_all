@@ -219,6 +219,7 @@ object EntityMapper {
             destination = plan.destination,
             startDate = plan.startDate,
             endDate = plan.endDate,
+            aiExplanation = plan.aiExplanation,
             itemsJson = gson.toJson(plan.items),
             lastSyncedAt = System.currentTimeMillis()
         )
@@ -238,6 +239,7 @@ object EntityMapper {
             destination = entity.destination,
             startDate = entity.startDate,
             endDate = entity.endDate,
+            aiExplanation = entity.aiExplanation,
             items = items
         )
     }
