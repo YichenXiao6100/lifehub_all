@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/discovery", tags=["发现"])
 
 
 @router.get("/articles", response_model=DiscoveryListResponse)
-async def get_discovery_articles(
+def get_discovery_articles(
     limit: int = Query(10, description="返回数量限制", ge=1, le=50),
     offset: int = Query(0, description="偏移量", ge=0),
     keyword: str | None = Query(None, description="关键词检索，可选"),
@@ -50,7 +50,7 @@ async def get_discovery_articles(
 
 
 @router.get("/articles/{article_id}", response_model=DiscoveryDetailResponse)
-async def get_discovery_article_detail(article_id: str):
+def get_discovery_article_detail(article_id: str):
     """
     获取发现页文章详情
 
@@ -60,7 +60,7 @@ async def get_discovery_article_detail(article_id: str):
 
 
 @router.post("/refresh")
-async def refresh_discovery_articles(background_tasks: BackgroundTasks):
+def refresh_discovery_articles(background_tasks: BackgroundTasks):
     """
     触发发现页缓存刷新（异步后台执行）
 
@@ -83,7 +83,7 @@ async def refresh_discovery_articles(background_tasks: BackgroundTasks):
 
 
 @router.get("/favorites", response_model=FavoriteArticleListResponse)
-async def get_favorite_articles(
+def get_favorite_articles(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -92,7 +92,7 @@ async def get_favorite_articles(
 
 
 @router.post("/favorites", response_model=FavoriteToggleResponse)
-async def add_favorite_article(
+def add_favorite_article(
     request: FavoriteArticleRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -102,7 +102,7 @@ async def add_favorite_article(
 
 
 @router.delete("/favorites/{article_id}", response_model=FavoriteToggleResponse)
-async def remove_favorite_article(
+def remove_favorite_article(
     article_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -112,7 +112,7 @@ async def remove_favorite_article(
 
 
 @router.get("/favorites/{article_id}/check", response_model=FavoriteToggleResponse)
-async def check_favorite_article(
+def check_favorite_article(
     article_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

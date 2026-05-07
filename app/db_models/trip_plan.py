@@ -1,7 +1,7 @@
 """
 行程计划表模型
 """
-from sqlalchemy import Column, Integer,ForeignKey, String, Date, TIMESTAMP, JSON, Float
+from sqlalchemy import Column, Integer, ForeignKey, String, Date, TIMESTAMP, JSON, Float, Text
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -29,7 +29,8 @@ class TripPlan(Base):
         default="planning",
         comment="状态: planning/ongoing/done"
     )
-    ai_explanation = Column(String(2000), comment="AI生成解释说明（向用户解释思考过程、获取信息、推荐理由等）")
+    ai_explanation = Column(Text, comment="AI生成解释说明（长文，向用户解释依据与执行建议）")
+    ai_advice_bullets = Column(JSON, comment="AI结构化建议要点，JSON 字符串数组")
     created_at = Column(TIMESTAMP, server_default=func.now(), comment="创建时间")
 
     # 关联关系

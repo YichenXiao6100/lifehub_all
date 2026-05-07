@@ -37,7 +37,7 @@ AVATAR_DIR = Path(__file__).resolve().parents[2] / "uploads" / "avatars"
 
 
 @router.get("/preferences", response_model=UserPreferencesResponse)
-async def get_user_preferences(
+def get_user_preferences(
     userId: int,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
@@ -52,7 +52,7 @@ async def get_user_preferences(
 
 
 @router.post("/login", response_model=LoginResponse)
-async def login(
+def login(
     request: LoginRequest,
     db: Session = Depends(get_db)
 ):
@@ -72,7 +72,7 @@ async def login(
 
 
 @router.post("/refresh", response_model=RefreshTokenResponse)
-async def refresh_token(
+def refresh_token(
     request: RefreshTokenRequest,
     db: Session = Depends(get_db)
 ):
@@ -87,7 +87,7 @@ async def refresh_token(
 
 
 @router.put("/preferences", response_model=UserPreferencesResponse)
-async def update_user_preferences(
+def update_user_preferences(
     request: UserPreferencesRequest,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
@@ -110,7 +110,7 @@ async def update_user_preferences(
 
 
 @router.get("/me", response_model=UserPreferencesResponse)
-async def get_current_user_info(
+def get_current_user_info(
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -122,7 +122,7 @@ async def get_current_user_info(
 
 
 @router.post("/register", response_model=UserRegistrationResponse)
-async def register_user(
+def register_user(
     request: UserRegistrationRequest,
     db: Session = Depends(get_db)
 ) -> UserRegistrationResponse:
@@ -133,7 +133,7 @@ async def register_user(
 
 
 @router.post("/avatar", response_model=UserPreferencesResponse)
-async def upload_user_avatar(
+def upload_user_avatar(
     image: UploadFile = File(..., description="头像图片文件"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -147,7 +147,7 @@ async def upload_user_avatar(
 
 
 @router.get("/avatar/{file_name}")
-async def get_user_avatar(file_name: str):
+def get_user_avatar(file_name: str):
     """访问头像文件"""
     file_path = AVATAR_DIR / file_name
     if not file_path.exists() or not file_path.is_file():
@@ -156,7 +156,7 @@ async def get_user_avatar(file_name: str):
 
 
 @router.delete("/data", response_model=DataForgetResponse)
-async def delete_user_data(
+def delete_user_data(
     userId: int,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
@@ -184,7 +184,7 @@ async def delete_user_data(
 # ============================================================
 
 @router.get("/ai-logs", response_model=AiCallLogResponse)
-async def get_ai_call_logs(
+def get_ai_call_logs(
     user_id: int,
     call_type: Optional[str] = None,
     limit: int = 50,
@@ -204,7 +204,7 @@ async def get_ai_call_logs(
 
 
 @router.get("/ai-logs/stats", response_model=AiCallLogStatsResponse)
-async def get_ai_call_log_stats(
+def get_ai_call_log_stats(
     user_id: int,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)

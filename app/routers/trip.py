@@ -34,7 +34,7 @@ router = APIRouter(prefix="/api/trip", tags=["运动规划"])
 
 
 @router.post("/generate", response_model=GenerateTripResponse)
-async def generate_trip(
+def generate_trip(
     request: GenerateTripRequest,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
@@ -58,7 +58,7 @@ _trip_plan_to_data = trip_service._trip_plan_to_data
 
 
 @router.get("/list", response_model=TripListResponse)
-async def get_trip_list(
+def get_trip_list(
     userId: int,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
@@ -73,7 +73,7 @@ async def get_trip_list(
 
 
 @router.get("/recent", response_model=TripListResponse)
-async def get_recent_trips(
+def get_recent_trips(
     userId: int,
     limit: int = 5,
     db: Session = Depends(get_db),
@@ -89,7 +89,7 @@ async def get_recent_trips(
 
 
 @router.get("/home", response_model=TripListResponse)
-async def get_home_trips(
+def get_home_trips(
     userId: int,
     limit: int = 3,
     db: Session = Depends(get_db),
@@ -104,7 +104,7 @@ async def get_home_trips(
     return trip_service.get_home_trips(db, current_user.id, limit)
 
 @router.delete("/{plan_id}")
-async def delete_trip_plan(
+def delete_trip_plan(
     plan_id: int,
     userId: int = Query(..., description="用户ID（用于权限校验）", gt=0),
     db: Session = Depends(get_db),
@@ -122,7 +122,7 @@ async def delete_trip_plan(
 # ==================== Phase 32: 天气动态调整 Plan B 接口 ====================
 
 @router.get("/plan-b/{plan_id}", response_model=PlanBResponse)
-async def get_plan_b(
+def get_plan_b(
     plan_id: int,
     force: bool = Query(False, description="强制触发Plan B测试"),
     db: Session = Depends(get_db)
@@ -141,7 +141,7 @@ async def get_plan_b(
 
 
 @router.get("/{tripId}", response_model=TripDetailResponse)
-async def get_trip_detail(
+def get_trip_detail(
     tripId: int,
     db: Session = Depends(get_db)
 ):
@@ -156,7 +156,7 @@ async def get_trip_detail(
 # ==================== Phase 22: 帕累托最优路径生成接口 ====================
 
 @router.post("/routes", response_model=GenerateRoutesResponse)
-async def generate_pareto_routes(
+def generate_pareto_routes(
     request: GenerateRoutesRequest,
     db: Session = Depends(get_db),
 ):
@@ -184,7 +184,7 @@ async def generate_pareto_routes(
 # ==================== Phase 46: 离线运动包接口 ====================
 
 @router.post("/offline-package", response_model=OfflinePackageResponse)
-async def generate_offline_package(
+def generate_offline_package(
     request: OfflinePackageRequest,
     db: Session = Depends(get_db)
 ):
@@ -204,7 +204,7 @@ async def generate_offline_package(
 
 
 @router.get("/offline-package/{package_id}")
-async def download_offline_package(package_id: str):
+def download_offline_package(package_id: str):
     """
     下载离线运动包
 

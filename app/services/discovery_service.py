@@ -495,16 +495,15 @@ def refresh_discovery_sources() -> dict[str, Any]:
     }
 
 
-async def refresh_discovery_sources_async() -> dict[str, Any]:
+def _refresh_discovery_sources_parallel_sync() -> dict[str, Any]:
     """
-    后台异步刷新缓存（由定时任务或后台任务调用，不阻塞API请求）
+    同步版并行抓取（在线程池中执行，避免占用 asyncio 事件循环）。
 
-    使用异步+多线程来并行抓取多个源，加快速度
+    原实现曾在 async 函数内直接 task.result()，会阻塞整个进程内其它 HTTP 请求。
     """
     import concurrent.futures
 
     def fetch_with_timeout(source: _FeedSource) -> tuple[_FeedSource, list[DiscoveryArticleSummary]]:
-        """单个源的抓取，带异常处理"""
         try:
             items = _fetch_source(source)
             logger.info("异步抓取成功: %s, 数量=%s", source.name, len(items))
@@ -514,10 +513,12 @@ async def refresh_discovery_sources_async() -> dict[str, Any]:
             return source, []
 
     try:
-        # 使用线程池并行抓取多个源（最多3并发，避免过多连接）
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
             tasks = [executor.submit(fetch_with_timeout, source) for source in FEED_SOURCES]
-            results = [task.result(timeout=15) for task in concurrent.futures.as_completed(tasks, timeout=20)]
+            results = [
+                task.result(timeout=15)
+                for task in concurrent.futures.as_completed(tasks, timeout=20)
+            ]
 
         fetched_items: list[DiscoveryArticleSummary] = []
         successful_sources = 0
@@ -527,10 +528,13 @@ async def refresh_discovery_sources_async() -> dict[str, Any]:
                 successful_sources += 1
                 fetched_items.extend(items)
 
-        # 如果至少成功抓取了一个源，更新缓存
         if fetched_items:
             _save_cached_articles(fetched_items)
-            logger.info("后台异步抓取完成: 成功源数=%s, 文章总数=%s", successful_sources, len(fetched_items))
+            logger.info(
+                "后台异步抓取完成: 成功源数=%s, 文章总数=%s",
+                successful_sources,
+                len(fetched_items),
+            )
         else:
             logger.warning("后台异步抓取：所有源均失败或无内容")
 
@@ -549,6 +553,13 @@ async def refresh_discovery_sources_async() -> dict[str, Any]:
             "error": str(e),
             "fetched_at": datetime.now(timezone.utc).isoformat(),
         }
+
+
+async def refresh_discovery_sources_async() -> dict[str, Any]:
+    """
+    后台刷新缓存：整段阻塞逻辑放到默认线程池，避免卡住 Uvicorn 事件循环。
+    """
+    return await asyncio.to_thread(_refresh_discovery_sources_parallel_sync)
 
 
 def list_favorites(db: Session, user_id: int) -> FavoriteArticleListResponse:

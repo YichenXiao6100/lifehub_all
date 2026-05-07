@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/chat", tags=["AI会话"])
 
 
 @router.post("/sessions", response_model=ChatSessionResponse)
-async def create_chat_session(
+def create_chat_session(
     request: ChatSessionCreateRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
@@ -30,7 +30,7 @@ async def create_chat_session(
 
 
 @router.get("/sessions", response_model=ChatSessionListResponse)
-async def get_chat_sessions(
+def get_chat_sessions(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
@@ -38,7 +38,7 @@ async def get_chat_sessions(
 
 
 @router.get("/sessions/{session_id}/messages", response_model=ChatMessageListResponse)
-async def get_chat_session_messages(
+def get_chat_session_messages(
     session_id: int,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
@@ -47,7 +47,7 @@ async def get_chat_session_messages(
 
 
 @router.delete("/sessions/{session_id}")
-async def delete_chat_session(
+def delete_chat_session(
     session_id: int,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
@@ -56,7 +56,7 @@ async def delete_chat_session(
 
 
 @router.post("/sessions/{session_id}/messages", response_model=ChatMessageResponse)
-async def create_chat_message(
+def create_chat_message(
     session_id: int,
     request: ChatMessageCreateRequest,
     db: Session = Depends(get_db),

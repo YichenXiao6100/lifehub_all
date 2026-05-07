@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/exercise", tags=["运动记录"])
 
 
 @router.post("/record", response_model=CreateExerciseRecordResponse)
-async def create_exercise_record(
+def create_exercise_record(
     request: CreateExerciseRecordRequest,
     db: Session = Depends(get_db),
     current_user: int = Depends(get_current_user)
@@ -50,7 +50,7 @@ async def create_exercise_record(
 
 
 @router.get("/records", response_model=ExerciseRecordListResponse)
-async def get_exercise_records(
+def get_exercise_records(
     userId: int = Query(..., description="用户ID", gt=0),
     exercise_date: str | None = Query(None, description="按日期筛选（YYYY-MM-DD格式）"),
     exercise_type: str | None = Query(None, description="按运动类型筛选"),
@@ -82,7 +82,7 @@ async def get_exercise_records(
 
 
 @router.get("/record/{record_id}", response_model=ExerciseRecordDetailResponse)
-async def get_exercise_record_detail(
+def get_exercise_record_detail(
     record_id: int,
     userId: int = Query(..., description="用户ID（用于权限校验）", gt=0),
     current_user: int = Depends(get_current_user),
@@ -98,7 +98,7 @@ async def get_exercise_record_detail(
 
 
 @router.delete("/record/{record_id}")
-async def delete_exercise_record(
+def delete_exercise_record(
     record_id: int,
     userId: int = Query(..., description="用户ID（用于权限校验）", gt=0),
     current_user: int = Depends(get_current_user),
@@ -114,7 +114,7 @@ async def delete_exercise_record(
 
 
 @router.get("/health")
-async def exercise_health_check():
+def exercise_health_check():
     """运动记录服务健康检查"""
     return {
         "status": "ok",

@@ -32,7 +32,7 @@ router = APIRouter(prefix="/api/food", tags=["食物分析"])
 
 
 @router.post("/analyze", response_model=FoodResponse)
-async def analyze_food(
+def analyze_food(
     request: FoodRequest,
     current_user = Depends(get_current_user_optional),
 ):
@@ -46,7 +46,7 @@ async def analyze_food(
 
 
 @router.post("/recognize", response_model=RecognizeMenuResponse)
-async def recognize_menu(
+def recognize_menu(
     image: UploadFile = File(..., description="菜单图片文件"),
     userId: Optional[str] = Form(None, description="用户ID（可选）"),
     current_user = Depends(get_current_user_optional),
@@ -62,7 +62,7 @@ async def recognize_menu(
 
 
 @router.get("/latest-recognition")
-async def get_latest_recognition(
+def get_latest_recognition(
     userId: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user_optional)
@@ -76,7 +76,7 @@ async def get_latest_recognition(
 
 
 @router.post("/record", response_model=ApiResponse)
-async def add_diet_record(
+def add_diet_record(
     request: AddDietRecordRequest,
     db: Session = Depends(get_db),
     current_user: int = Depends(get_current_user)
@@ -98,7 +98,7 @@ async def add_diet_record(
 
 
 @router.get("/records", response_model=DietRecordsByDateResponse)
-async def get_diet_records(
+def get_diet_records(
     userId: int,
     db: Session = Depends(get_db),
     current_user: int = Depends(get_current_user)
@@ -112,7 +112,7 @@ async def get_diet_records(
 
 
 @router.get("/records/today", response_model=DietRecordsByDateResponse)
-async def get_today_diet_records(
+def get_today_diet_records(
     userId: int,
     db: Session = Depends(get_db),
     current_user: int = Depends(get_current_user)
@@ -126,7 +126,7 @@ async def get_today_diet_records(
 
 
 @router.put("/diet/{record_id}", response_model=ApiResponse)
-async def update_diet_record(
+def update_diet_record(
     record_id: int,
     request: UpdateDietRecordRequest,
     db: Session = Depends(get_db),
@@ -150,7 +150,7 @@ async def update_diet_record(
 
 
 @router.delete("/diet/{record_id}", response_model=ApiResponse)
-async def delete_diet_record(
+def delete_diet_record(
     record_id: int,
     userId: int,
     db: Session = Depends(get_db),
@@ -166,7 +166,7 @@ async def delete_diet_record(
 
 
 @router.get("/health")
-async def health_check():
+def health_check():
     """健康检查接口"""
     return {"status": "ok", "service": "food-analysis"}
 
@@ -174,7 +174,7 @@ async def health_check():
 # ==================== 过敏原检测接口 ====================
 
 @router.post("/allergen/check", response_model=AllergenCheckResponse)
-async def check_allergens(request: AllergenCheckRequest):
+def check_allergens(request: AllergenCheckRequest):
     """
     检测菜品中的过敏原
 
@@ -196,7 +196,7 @@ async def check_allergens(request: AllergenCheckRequest):
 
 
 @router.get("/allergen/categories", response_model=AllergenCategoriesResponse)
-async def get_allergen_categories():
+def get_allergen_categories():
     """
     获取所有过敏原类别信息
 
@@ -212,7 +212,7 @@ async def get_allergen_categories():
 # ==================== Phase 41: 个性化菜品推荐接口 ====================
 
 @router.get("/recommend", response_model=RecommendationResponse)
-async def get_food_recommendations(
+def get_food_recommendations(
     user_id: int,
     meal_type: str = "lunch",
     limit: int = 5,
@@ -302,7 +302,7 @@ async def upload_after_meal_image(
 UPLOAD_DIR=os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 
 @router.get("/images/{file_path:path}")
-async def get_image(file_path:str):
+def get_image(file_path:str):
     file_path=os.path.join(UPLOAD_DIR,file_path)
     if not os.path.exists(file_path):
         return {"error":"File not found"}
@@ -310,7 +310,7 @@ async def get_image(file_path:str):
 
 
 @router.get("/meal/comparisons")
-async def get_meal_comparisons(
+def get_meal_comparisons(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user)
 ):
@@ -319,7 +319,7 @@ async def get_meal_comparisons(
 
 
 @router.get("/meal/comparison/{comparison_id}")
-async def get_meal_comparison(
+def get_meal_comparison(
     comparison_id: int,
     db: Session = Depends(get_db),
     # current_user=Depends(get_current_user)

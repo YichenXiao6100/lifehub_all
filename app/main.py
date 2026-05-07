@@ -129,7 +129,7 @@ app.include_router(discovery_router.router)
 
 
 @app.get("/")
-async def root():
+def root():
     """根路径"""
     return {
         "message": "知食慧动API",
@@ -139,7 +139,7 @@ async def root():
 
 
 @app.get("/health")
-async def health_check():
+def health_check():
     """健康检查"""
     api_key_set = bool(os.getenv("DASHSCOPE_API_KEY"))
     return {
@@ -165,9 +165,18 @@ if __name__ == "__main__":
     elif env_reload == "1":
         print("⚙️ RELOAD=1，启用自动重载 reload")
 
-    uvicorn.run(
-        app=app,
-        host=host,
-        port=port,
-        reload=reload_enabled
-    )
+    workers = int(os.getenv("UVICORN_WORKERS", "1"))
+    if reload_enabled and workers > 1:
+        print("⚙️ 已启用 reload，多 worker 无效，使用 workers=1")
+        workers = 1
+
+    if reload_enabled:
+        uvicorn.run(app=app, host=host, port=port, reload=True)
+    else:
+        uvicorn.run(
+            app=app,
+            host=host,
+            port=port,
+            reload=False,
+            workers=max(1, workers),
+        )

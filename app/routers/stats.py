@@ -37,7 +37,7 @@ parse_date = stats_service.parse_date
 
 
 @router.get("/calories/daily", response_model=DailyCalorieStatsResponse)
-async def get_daily_calorie_stats(
+def get_daily_calorie_stats(
     userId: int = Query(..., description="用户ID", gt=0),
     date: str = Query(..., description="统计日期（YYYY-MM-DD格式）"),
     db: Session = Depends(get_db),
@@ -70,7 +70,7 @@ async def get_daily_calorie_stats(
 
 
 @router.get("/calories/weekly", response_model=WeeklyCalorieStatsResponse)
-async def get_weekly_calorie_stats(
+def get_weekly_calorie_stats(
     userId: int = Query(..., description="用户ID", gt=0),
     week_start: str = Query(..., description="周起始日期（YYYY-MM-DD格式，应为周一）"),
     db: Session = Depends(get_db),
@@ -100,7 +100,7 @@ async def get_weekly_calorie_stats(
 
 
 @router.get("/health")
-async def stats_health_check():
+def stats_health_check():
     """统计服务健康检查"""
     return {
         "status": "ok",
@@ -111,7 +111,7 @@ async def stats_health_check():
 # ============== Phase 16: 营养素统计接口 ==============
 
 @router.get("/nutrients/daily", response_model=DailyNutrientStatsResponse)
-async def get_daily_nutrient_stats(
+def get_daily_nutrient_stats(
     userId: int = Query(..., description="用户ID", gt=0),
     date: str = Query(..., description="统计日期（YYYY-MM-DD格式）"),
     db: Session = Depends(get_db),
@@ -148,7 +148,7 @@ async def get_daily_nutrient_stats(
 # ============== Phase 36: 健康目标达成率接口 ==============
 
 @router.get("/goal-progress", response_model=GoalProgressResponse)
-async def get_goal_progress(
+def get_goal_progress(
     userId: int = Query(..., description="用户ID", gt=0),
     days: int = Query(7, description="统计天数（默认7天）", ge=1, le=90),
     db: Session = Depends(get_db),
@@ -186,7 +186,7 @@ async def get_goal_progress(
 # ============== Phase 51: 运动频率分析接口 ==============
 
 @router.get("/exercise-frequency", response_model=ExerciseFrequencyResponse)
-async def get_exercise_frequency(
+def get_exercise_frequency(
     user_id: int = Query(..., alias="user_id", description="用户ID", gt=0),
     period: str = Query("week", description="统计周期：week=最近一周，month=最近一个月"),
     db: Session = Depends(get_db),

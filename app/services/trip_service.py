@@ -147,6 +147,12 @@ def _tool_generate_trip_data(
         user_location=user_location,
         user_id=user_id,
     )
+    _enrich_generated_trip_narrative(
+        result,
+        preferences=preferences,
+        calories_intake=calories_intake,
+        user_location=user_location,
+    )
     items_count = len(result.get("items", []))
     print(f"[Agent工具] 【AI生成行程数据】完成 生成行程项{items_count}个 标题='{result.get('title')}'")
     return result
@@ -163,6 +169,11 @@ def _tool_persist_trip(
     start_date = datetime.strptime(trip_data["startDate"], "%Y-%m-%d").date()
     end_date = datetime.strptime(trip_data["endDate"], "%Y-%m-%d").date()
 
+    bullets_raw = trip_data.get("aiAdviceBullets") or trip_data.get("ai_advice_bullets")
+    bullets_norm: Optional[List[str]] = None
+    if isinstance(bullets_raw, list):
+        bullets_norm = [str(x).strip() for x in bullets_raw if str(x).strip()]
+
     trip_plan = TripPlan(
         user_id=request.userId,
         title=trip_data.get("title", "行程计划"),
@@ -174,6 +185,7 @@ def _tool_persist_trip(
         travelers=trip_data.get("travelers", ["本人"]),
         status="planning",
         ai_explanation=trip_data.get("aiExplanation"),
+        ai_advice_bullets=bullets_norm or None,
     )
 
     trip_plan = trip_plan_crud.create_trip_plan(db, trip_plan)
@@ -211,7 +223,7 @@ def _tool_persist_trip(
             item_lat = place_data.get("latitude")
             item_lng = place_data.get("longitude")
             item_address = place_data.get("address")
-            item_poi_id = place_data.get("poi_id")
+            item_poi_id = place_data.get("poi_id") or place_data.get("poiId")
 
         trip_item = TripItem(
             trip_id=trip_plan.id,
@@ -342,12 +354,16 @@ def _trip_plan_to_data(
 
         place_info = None
         if item.latitude is not None and item.longitude is not None:
+            lat_f = float(item.latitude)
+            lng_f = float(item.longitude)
             place_info = PlaceInfo(
                 poiId=item.poi_id,
                 name=item.place_name,
                 address=item.place_address,
-                latitude=item.latitude,
-                longitude=item.longitude,
+                latitude=lat_f,
+                longitude=lng_f,
+                navigationUri=_gaode_walk_navigation_uri(lat_f, lng_f, item.place_name),
+                markerUri=_gaode_marker_uri(lat_f, lng_f, item.place_name),
             )
 
         items_data.append(
@@ -365,6 +381,15 @@ def _trip_plan_to_data(
             )
         )
 
+    advice_bullets: Optional[List[str]] = None
+    raw_bullets = trip_plan.ai_advice_bullets
+    if isinstance(raw_bullets, list) and raw_bullets:
+        advice_bullets = [str(b).strip() for b in raw_bullets if str(b).strip()]
+    elif trip_items:
+        advice_bullets = _derive_trip_advice_bullets_from_db_items(
+            trip_items, trip_plan, user_weight
+        )
+
     return TripData(
         tripId=trip_plan.id,
         title=trip_plan.title,
@@ -373,6 +398,7 @@ def _trip_plan_to_data(
         endDate=trip_plan.end_date.strftime("%Y-%m-%d"),
         items=items_data,
         aiExplanation=trip_plan.ai_explanation,
+        aiAdviceBullets=advice_bullets,
     )
 
 
@@ -451,6 +477,124 @@ def delete_trip_by_id(db: Session, plan_id: int, user_id: int):
             detail=f"删除行程失败: {str(e)}",
         )
 
+
+def _gaode_walk_navigation_uri(latitude: float, longitude: float, place_name: str) -> str:
+    """高德 Web 步行导航（GCJ-02）。"""
+    from urllib.parse import quote
+
+    nm = quote((place_name or "目的地").strip() or "目的地", safe="")
+    return (
+        f"https://uri.amap.com/navigation?to={longitude},{latitude},{nm}"
+        "&mode=walk&coordinate=gaode&callnative=0"
+    )
+
+
+def _gaode_marker_uri(latitude: float, longitude: float, place_name: str) -> str:
+    from urllib.parse import quote
+
+    nm = quote((place_name or "地点").strip() or "地点", safe="")
+    return f"https://uri.amap.com/marker?position={longitude},{latitude}&name={nm}"
+
+
+def _derive_trip_advice_bullets_from_db_items(
+    trip_items: List[TripItem],
+    trip_plan: TripPlan,
+    user_weight: float,
+) -> List[str]:
+    """从已落库节点生成结构化要点（旧数据无 ai_advice_bullets 时兜底）。"""
+    if not trip_items:
+        return []
+    total_min = sum((i.duration or 0) for i in trip_items)
+    total_kcal = sum((i.cost or 0.0) for i in trip_items)
+    dest = (trip_plan.destination or "当前区域").strip()
+    bullets: List[str] = [
+        f"本计划共 {len(trip_items)} 个节点，合计约 {total_min} 分钟，目标消耗约 {round(total_kcal, 1)} kcal（按体重约 {user_weight:.0f} kg 与 METs 估算）。",
+        f"运动区域：{dest}。请按节点顺序热身 → 主体运动 → 放松，避免空腹高强度。",
+        "若某节点已匹配高德 POI，可在详情中点击「步行导航」跳转地图；无坐标时建议到达区域后手动搜索场馆。",
+        "执行中注意补水与心率；雷雨、大风或极端气温请改室内并参考 Plan B。",
+    ]
+    for idx, it in enumerate(trip_items[:5], start=1):
+        pt = (it.place_type or "walking").strip()
+        bullets.append(
+            f"节点{idx}「{it.place_name}」：{pt}，约 {it.duration or 0} 分钟，"
+            f"约 {round(it.cost or 0.0, 1)} kcal。"
+        )
+    return bullets[:10]
+
+
+def _derive_trip_advice_bullets_from_trip_dict(
+    trip_data: Dict[str, Any],
+    *,
+    calories_intake: float = 0.0,
+    preferences: Optional[Dict[str, Any]] = None,
+    user_location: Optional[Dict[str, float]] = None,
+) -> List[str]:
+    """在 AI 生成后、落库前，用确定性规则补全要点列表。"""
+    items = trip_data.get("items") or []
+    title = (trip_data.get("title") or "运动计划").strip()
+    dest = (trip_data.get("destination") or "当前区域").strip()
+    total_min = sum(int(it.get("duration") or 0) for it in items if isinstance(it, dict))
+    total_kcal = sum(float(it.get("cost") or 0) for it in items if isinstance(it, dict))
+    pref = preferences or {}
+    hg = pref.get("healthGoal") or pref.get("health_goal")
+    lines: List[str] = [
+        f"标题「{title}」覆盖 {dest}，共 {len(items)} 段运动，总时长约 {total_min} 分钟、目标约 {round(total_kcal, 1)} kcal。",
+    ]
+    if calories_intake and calories_intake > 0:
+        lines.append(
+            f"结合您当日已记录摄入约 {calories_intake:.0f} kcal，本计划侧重增加消耗与活动多样性。"
+        )
+    if hg:
+        lines.append(f"健康目标字段：{hg}，节点强度与类型已朝该方向搭配。")
+    if user_location and user_location.get("latitude") is not None:
+        lines.append("已使用您提交的大致位置用于 POI 与地图相关能力；执行前请再次确认户外环境安全。")
+    lines.append("建议每段开始前 3～5 分钟热身，结束后拉伸；高温高湿请降低强度并补水。")
+    lines.append("若实况天气不佳，可在计划详情中使用「Plan B」获取室内替代与高德室内场馆建议。")
+    for idx, it in enumerate(items[:6], start=1):
+        if not isinstance(it, dict):
+            continue
+        lines.append(
+            f"第{idx}段「{it.get('placeName', '地点')}」：类型 {it.get('placeType', 'walking')}，"
+            f"{it.get('duration', 0)} 分钟，约 {round(float(it.get('cost') or 0), 1)} kcal。"
+        )
+    return lines[:12]
+
+
+def _enrich_generated_trip_narrative(
+    trip_data: Dict[str, Any],
+    *,
+    preferences: Dict[str, Any],
+    calories_intake: float,
+    user_location: Optional[Dict[str, float]],
+) -> None:
+    """补全 aiAdviceBullets，并在说明过短时拼接要点，贴近 Plan B 信息量。"""
+    raw = trip_data.get("aiAdviceBullets")
+    if raw is None and trip_data.get("ai_advice_bullets") is not None:
+        raw = trip_data.get("ai_advice_bullets")
+    if isinstance(raw, list) and len([x for x in raw if str(x).strip()]) >= 4:
+        trip_data["aiAdviceBullets"] = [str(x).strip() for x in raw if str(x).strip()]
+    else:
+        trip_data["aiAdviceBullets"] = _derive_trip_advice_bullets_from_trip_dict(
+            trip_data,
+            calories_intake=calories_intake,
+            preferences=preferences,
+            user_location=user_location,
+        )
+    trip_data.pop("ai_advice_bullets", None)
+
+    bullets = trip_data.get("aiAdviceBullets") or []
+    expl = (trip_data.get("aiExplanation") or "").strip()
+    if len(expl) < 200:
+        numbered = "\n".join(f"{i + 1}. {b}" for i, b in enumerate(bullets[:8]))
+        trip_data["aiExplanation"] = (
+            (expl + "\n\n") if expl else ""
+        ) + "【结构化执行要点】\n" + numbered
+    elif bullets:
+        # 长文已有，仍附加短目录便于扫读
+        if "【结构化执行要点】" not in expl:
+            trip_data["aiExplanation"] = expl + "\n\n【结构化执行要点】\n" + "\n".join(
+                f"· {b}" for b in bullets[:8]
+            )
 
 
 def _dominant_place_type_from_items(items: List[Dict[str, Any]]) -> str:

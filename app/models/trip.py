@@ -44,6 +44,12 @@ class PlaceInfo(BaseModel):
     city: Optional[str] = Field(None, description="所在城市")
     district: Optional[str] = Field(None, description="所在区县")
     distance: Optional[float] = Field(None, description="距用户位置的距离（米）")
+    navigationUri: Optional[str] = Field(
+        None, description="高德 Web 步行导航链接（uri.amap.com）"
+    )
+    markerUri: Optional[str] = Field(
+        None, description="高德地图标点预览链接（仅查看位置）"
+    )
 
     class Config:
         json_schema_extra = {
@@ -107,7 +113,13 @@ class TripData(BaseModel):
     startDate: str = Field(..., description="开始日期（YYYY-MM-DD）")
     endDate: str = Field(..., description="结束日期（YYYY-MM-DD）")
     items: List[TripItemData] = Field(default_factory=list, description="行程节点列表")
-    aiExplanation: Optional[str] = Field(None, description="AI生成解释说明（向用户解释思考过程、获取信息、推荐理由等）")
+    aiExplanation: Optional[str] = Field(
+        None,
+        description="AI 长文说明：规划依据、强度与顺序、补水与天气注意等（可与 aiAdviceBullets 互补）",
+    )
+    aiAdviceBullets: Optional[List[str]] = Field(
+        None, description="结构化建议要点列表，便于前端分条展示（对齐 Plan B 风格）"
+    )
     agentTrace: Optional[List[dict]] = Field(None, description="Agent执行过程追踪（仅Agent启用时返回）")
 
     class Config:

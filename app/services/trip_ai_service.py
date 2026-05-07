@@ -496,7 +496,8 @@ class TripAIService():
 6. title个性化，反映运动内容。
 7. 不同节点允许使用相同占位名称。
 8. 运动类型有walking/running/cycling/jogging/park/gym/indoor/outdoor/swiming/hiking等，如果用户明确指定运动地点和类型则听用户的，否则运动类型尽量从这里面选择。
-9. 生成aiExplanation字段，向用户详细解释你的规划依据和逻辑。必须体现具体使用到的数值（如目标消耗的卡路里、明确的运动项目与地点类型）。坚决避免使用空泛的模板文案或"XX"、"YY"等占位符。
+9. 生成 aiExplanation：不少于约 280 字的多段中文说明，必须分段落或换行，依次写清：①如何理解用户需求与约束；②总卡路里/总时长/天数如何拆到各节点；③各运动类型与强度递进理由；④补水、热身拉伸、天气与安全的注意点。禁止占位符与空话套话。
+10. 生成 aiAdviceBullets：字符串数组，6～10 条，每条一句独立要点（执行顺序、强度、时长分配、与摄入/目标关系、可替代调整等），风格参考运动教练手记，便于 App 分条展示。
 
 仅返回JSON，不要其他解释。
 
@@ -506,7 +507,11 @@ class TripAIService():
     "destination": "{destination}",
     "startDate": "{start_date}",
     "endDate": "{end_date}",
-    "aiExplanation": "结合您的位置以及想要消耗 {calories_target} kcal 的需求，我为您安排了共计45分钟的中低强度活动。这将有效地...",
+    "aiExplanation": "（多段长文，含具体数字与理由）",
+    "aiAdviceBullets": [
+        "要点1：……",
+        "要点2：……"
+    ],
     "items": [
         {{
             "dayIndex": 1,
@@ -1171,23 +1176,44 @@ class TripAIService():
                 "notes": "餐后散步"
             })
 
+        final_items = items if items else [
+            {
+                "dayIndex": 1,
+                "startTime": "19:00",
+                "placeName": "附近公园",
+                "placeType": "walking",
+                "duration": 30,
+                "cost": calories_target,
+                "notes": "餐后散步",
+            }
+        ]
+        total_min = sum(int(x.get("duration") or 0) for x in final_items)
+        expl = (
+            f"当前 AI 服务暂不可用，已为您生成一份保守的默认运动方案，目标约消耗 {calories_target} kcal，"
+            f"区域为「{destination}」，日期 {start_date} 至 {end_date}。\n\n"
+            f"方案共 {len(final_items)} 段、合计约 {total_min} 分钟，以低冲击有氧为主，避免餐后立刻高强度。\n\n"
+            "执行建议：每段前轻松步行 3～5 分钟热身，结束后做下肢与腰背拉伸；注意补水与路面安全。"
+            "若您有慢性病或关节不适，请遵医嘱降低强度或改室内低冲击项目。"
+        )
+        bullets = [
+            f"默认方案总目标约 {calories_target} kcal、约 {total_min} 分钟，适合作为后备计划。",
+            "优先完成列表中较低强度段落，再视体力决定是否加量。",
+            "详情页可为已匹配坐标的节点打开高德步行导航；无坐标时请到达区域后自行选择安全路线。",
+            "天气恶劣时请在同页使用 Plan B 获取室内替代与场馆建议。",
+        ]
+        for i, it in enumerate(final_items[:5], start=1):
+            bullets.append(
+                f"节点{i}：{it.get('placeName')}（{it.get('placeType')}）约 {it.get('duration')} 分钟。"
+            )
         return {
             "title": f"餐后运动计划（消耗{calories_target}卡路里）",
             "destination": destination,
             "startDate": start_date,
             "endDate": end_date,
             "travelers": ["本人"],
-            "items": items if items else [
-                {
-                    "dayIndex": 1,
-                    "startTime": "19:00",
-                    "placeName": "附近公园",
-                    "placeType": "walking",
-                    "duration": 30,
-                    "cost": calories_target,
-                    "notes": "餐后散步"
-                }
-            ]
+            "aiExplanation": expl,
+            "aiAdviceBullets": bullets[:10],
+            "items": final_items,
         }
 
 

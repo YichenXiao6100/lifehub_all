@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/weather", tags=["天气"])
 
 
 @router.get("/by-address")
-async def get_weather_by_address(address: str):
+def get_weather_by_address(address: str):
     """
     根据地址获取当前天气信息（使用 Open-Meteo）
 
@@ -20,7 +20,7 @@ async def get_weather_by_address(address: str):
 
 
 @router.get("/by-plan")
-async def get_weather_by_plan(planId: int, db: Session = Depends(get_db)):
+def get_weather_by_plan(planId: int, db: Session = Depends(get_db)):
     """
     根据计划ID查询天气：
     - 若 `trip_plan.latitude/longitude` 存在，按坐标查询
