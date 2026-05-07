@@ -2,7 +2,7 @@
 行程相关数据模型
 """
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List, Optional,Dict,Any
 from datetime import date, time
 
 
@@ -395,6 +395,7 @@ class WeatherAssessment(BaseModel):
     severity: str = Field(..., description="严重程度: good/mild/moderate/severe/unknown")
     description: str = Field("", description="天气描述（中文）")
     temperature: Optional[float] = Field(None, description="当前温度（℃）")
+    humidity: Optional[float] = Field(None, description="相对湿度（%），高德实况等来源")
     windspeed: Optional[float] = Field(None, description="风速（km/h）")
     weathercode: Optional[int] = Field(None, description="WMO天气代码")
     recommendation: str = Field("", description="建议")
@@ -424,6 +425,7 @@ class PlanBAlternative(BaseModel):
     is_indoor: bool = Field(True, description="是否室内运动")
     description: str = Field("", description="运动描述")
     mets_value: Optional[float] = Field(None, description="METs值")
+    rationale: str = Field("", description="结合天气与热量目标给出的个性化说明")
 
     class Config:
         json_schema_extra = {
@@ -445,9 +447,14 @@ class PlanBData(BaseModel):
     weather: WeatherAssessment = Field(..., description="天气评估")
     need_plan_b: bool = Field(..., description="是否需要Plan B")
     original_calories: float = Field(0.0, description="原计划总热量（kcal）")
+    original_duration_minutes: int = Field(0, description="原计划各节点总时长（分钟）")
     alternatives: List[PlanBAlternative] = Field(default_factory=list, description="室内替代方案列表")
     plan_b_total_calories: float = Field(0.0, description="Plan B总热量（kcal）")
     reason: str = Field("", description="生成Plan B的原因")
+    alternative_locations: List[Dict[str, Any]] = Field(default_factory=list, description="推荐的替代地点（高德POI）")
+    detailed_advice: str = Field("", description="更详细的替代建议")
+    advice_bullets: List[str] = Field(default_factory=list, description="结构化建议要点，便于前端分条展示")
+    forced_trigger: bool = Field(False, description="是否为强制触发（测试/手动）")
 
     class Config:
         json_schema_extra = {

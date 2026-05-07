@@ -267,7 +267,7 @@ class PromptTemplateService:
                         "destination": "武汉市洪山区",
                         "startDate": "2026-03-13",
                         "endDate": "2026-03-13",
-                        "aiExplanation": "作为AI，我提取了您的GPS定位...，获取了您的个人信息(体重，健康计划，今日摄入等)...基于您的XXX需求，为您规划了在周边XX米内的YY活动...,这有利于您...。",
+                        "aiExplanation": "结合您希望消耗400 kcal的目标与95分钟的总运动时长，为了让您的身体逐步适应并达到最佳的锻炼效果，我为您安排了循序渐进的散步、慢跑与骑行。这些项目都挑选在武汉市洪山区内适合户外运动的场地，如东湖绿道和磨山健身步道。",
                         "items": [
                             {
                                 "dayIndex": 1,
@@ -324,7 +324,7 @@ class PromptTemplateService:
                 "duration(分钟), cost(kcal), notes。\n"
                 "6. title个性化，反映运动内容。\n"
                 "7. 不同节点的placeName应各不相同。\n"
-                "8. 生成aiExplanation字段，向用户解释思考过程、获取信息、推荐理由等说明。\n\n"
+                "8. 生成aiExplanation字段，负责向用户详细解释你的规划依据和逻辑。必须体现出你是结合了它的具体需求（如目标卡路里、运动总时长、地理位置或传入的明确个人健康目标等）量身定做的。绝对不要使用'XX'、'YY'、'...'等占位符，要写出具体的实际数值和内容。\n\n"
                 "仅返回JSON，不要其他解释。\n\n"
                 "返回格式：\n"
                 '{{\n'
@@ -332,7 +332,7 @@ class PromptTemplateService:
                 '    "destination": "{destination}",\n'
                 '    "startDate": "{start_date}",\n'
                 '    "endDate": "{end_date}",\n'
-                '    "aiExplanation":  "作为AI，我提取了您的GPS定位...，获取了您的个人信息(体重，健康计划，今日摄入等)...基于您的XXX需求，为您规划了在周边XX米内的YY活动...,这有利于您...",\n'
+                '    "aiExplanation": "结合您的位置以及想要消耗 {calories_target} kcal 的需求，同时考虑到您期望散步并减脂，我为您安排了共计45分钟的中低强度活动。这将有效地...",\n'
                 '    "items": [\n'
                 '        {{\n'
                 '            "dayIndex": 1,\n'

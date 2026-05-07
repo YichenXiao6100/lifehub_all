@@ -375,6 +375,7 @@ class WeatherService:
         weather_text = str(weather_data.get("weather") or "").strip()
         temperature = weather_data.get("temperature")
         windspeed = weather_data.get("windspeed")
+        humidity = weather_data.get("humidity")
 
         # 1. 评估天气代码
         if weathercode is not None:
@@ -402,6 +403,23 @@ class WeatherService:
             if windspeed >= self.HIGH_WIND_THRESHOLD:
                 severity = self._max_severity(severity, "moderate")
                 warnings.append(f"大风（{windspeed}km/h），户外运动有安全隐患")
+
+        # 3b. 湿度与体感（高德等来源常带 humidity）
+        if humidity is not None and temperature is not None:
+            if humidity >= 80 and temperature >= 28:
+                severity = self._max_severity(severity, "moderate")
+                warnings.append(
+                    f"闷热潮湿（湿度约{humidity:.0f}%、{temperature:.0f}℃），户外高强度运动更易中暑"
+                )
+            elif humidity >= 85 and 15 <= temperature < 28:
+                severity = self._max_severity(severity, "mild")
+                warnings.append(
+                    f"湿度偏高（约{humidity:.0f}%），出汗散热变慢，建议降低户外强度或改室内"
+                )
+            elif humidity is not None and humidity <= 35 and temperature is not None and temperature >= 30:
+                warnings.append(
+                    f"高温干燥（湿度约{humidity:.0f}%），注意补水与防晒，避免长时间暴晒"
+                )
 
         # 4. 生成建议
         is_bad = severity in ("moderate", "severe")
@@ -455,6 +473,9 @@ class WeatherService:
         self,
         original_items: List[Dict[str, Any]],
         weight_kg: Optional[float] = None,
+        weather_eval: Optional[Dict[str, Any]] = None,
+        dominant_place_type: str = "walking",
+        total_duration_minutes: int = 0,
     ) -> Dict[str, Any]:
         """
         根据原运动计划生成室内替代方案（Plan B）
@@ -467,6 +488,9 @@ class WeatherService:
         Args:
             original_items: 原运动项目列表（包含 place_type, duration, cost 等）
             weight_kg: 用户体重（kg）
+            weather_eval: 天气评估结果，用于生成每条运动的说明
+            dominant_place_type: 原计划主要运动场景，用于微调组合
+            total_duration_minutes: 原计划总时长（分钟）
 
         Returns:
             包含 alternatives 列表的字典
@@ -485,7 +509,18 @@ class WeatherService:
             total_target_calories = self.mets_service.calculate_calories("walking", weight, 30)
 
         # 从室内运动库中选择替代方案
-        alternatives = self._select_indoor_alternatives(total_target_calories, weight)
+        alternatives = self._select_indoor_alternatives(
+            total_target_calories,
+            weight,
+            weather_eval=weather_eval,
+            dominant_place_type=dominant_place_type,
+            total_duration_minutes=total_duration_minutes,
+        )
+        wev = weather_eval or {}
+        for idx, alt in enumerate(alternatives):
+            alt["rationale"] = self._plan_b_exercise_rationale(
+                alt, idx, wev, dominant_place_type, total_duration_minutes
+            )
 
         return {
             "original_total_calories": round(total_target_calories, 1),
@@ -495,10 +530,48 @@ class WeatherService:
             ),
         }
 
+    @staticmethod
+    def _plan_b_exercise_rationale(
+        alt: Dict[str, Any],
+        index: int,
+        weather_eval: Dict[str, Any],
+        dominant_place_type: str,
+        total_duration_minutes: int,
+    ) -> str:
+        """为单项室内运动生成简短个性化理由。"""
+        sev = (weather_eval.get("severity") or "").lower()
+        desc = weather_eval.get("description") or ""
+        parts: List[str] = []
+        if index == 0:
+            parts.append("建议先进行 3～5 分钟关节活动，再按下列时长执行。")
+        if sev == "severe":
+            parts.append("当前气象条件较差，室内训练更安全且便于控制强度。")
+        elif sev == "moderate":
+            parts.append("户外条件一般，本项可在空调环境内稳定完成热量目标。")
+        mets = float(alt.get("mets_value") or 0)
+        if mets >= 8:
+            parts.append("该项强度偏高，注意心率与补水，可分两组完成。")
+        elif mets <= 3:
+            parts.append("强度适中偏低，适合作为恢复或技术与柔韧训练。")
+        if dominant_place_type in ("running", "jogging", "cycling") and alt.get("exercise_type") in (
+            "cycling",
+            "running",
+            "jumping_rope",
+        ):
+            parts.append("与原计划有氧属性接近，便于保持心肺刺激习惯。")
+        if total_duration_minutes >= 90:
+            parts.append("原计划时长较长，可将多项室内运动拆到上下午完成。")
+        if not parts:
+            parts.append("按建议时长完成即可接近原计划热量消耗。")
+        return " ".join(parts)
+
     def _select_indoor_alternatives(
         self,
         target_calories: float,
         weight_kg: float,
+        weather_eval: Optional[Dict[str, Any]] = None,
+        dominant_place_type: str = "walking",
+        total_duration_minutes: int = 0,
     ) -> List[Dict[str, Any]]:
         """
         选择室内替代运动，使总热量接近目标
@@ -511,6 +584,9 @@ class WeatherService:
         Args:
             target_calories: 目标热量（kcal）
             weight_kg: 体重（kg）
+            weather_eval: 恶劣天气时略降低首项强度倾向（闷热/大风等已在评估中体现）
+            dominant_place_type: 原计划主导类型
+            total_duration_minutes: 原计划总时长
 
         Returns:
             替代运动列表
@@ -518,11 +594,30 @@ class WeatherService:
         if target_calories <= 0:
             return []
 
-        # 按METs从中等到高排序，优先选中等强度
+        wev = weather_eval or {}
+        severity = (wev.get("severity") or "good").lower()
+        # 基准：按 METs 接近 5 排序；高温高湿或 severe 时略偏向先中等强度
+        target_mets_anchor = 5.0
+        if severity == "severe":
+            target_mets_anchor = 4.5
+        if wev.get("warnings"):
+            for w in wev["warnings"]:
+                if "闷热" in w or "中暑" in w:
+                    target_mets_anchor = 4.2
+                    break
+
         sorted_exercises = sorted(
             self.INDOOR_EXERCISES,
-            key=lambda x: abs(x["mets"] - 5.0),  # 优先选METs接近5的中等强度
+            key=lambda x: abs(x["mets"] - target_mets_anchor),
         )
+
+        # 原计划偏力量/健身房时，优先插入力量训练类型
+        dom = (dominant_place_type or "walking").lower()
+        if dom in ("gym", "weight_training", "fitness"):
+            sorted_exercises = sorted(
+                sorted_exercises,
+                key=lambda x: (0 if x["type"] == "weight_training" else 1, abs(x["mets"] - target_mets_anchor)),
+            )
 
         alternatives = []
         remaining_calories = target_calories

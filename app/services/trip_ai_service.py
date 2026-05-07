@@ -496,7 +496,7 @@ class TripAIService():
 6. title个性化，反映运动内容。
 7. 不同节点允许使用相同占位名称。
 8. 运动类型有walking/running/cycling/jogging/park/gym/indoor/outdoor/swiming/hiking等，如果用户明确指定运动地点和类型则听用户的，否则运动类型尽量从这里面选择。
-9. 生成aiExplanation字段，用于向用户解释思考过程、获取的信息、推荐理由等内容。
+9. 生成aiExplanation字段，向用户详细解释你的规划依据和逻辑。必须体现具体使用到的数值（如目标消耗的卡路里、明确的运动项目与地点类型）。坚决避免使用空泛的模板文案或"XX"、"YY"等占位符。
 
 仅返回JSON，不要其他解释。
 
@@ -506,7 +506,7 @@ class TripAIService():
     "destination": "{destination}",
     "startDate": "{start_date}",
     "endDate": "{end_date}",
-    "aiExplanation": "作为AI，我提取了您的GPS定位...，获取了您的个人信息(体重，健康计划，今日摄入等)...基于您的XXX需求，为您规划了在周边XX米内的YY活动...",
+    "aiExplanation": "结合您的位置以及想要消耗 {calories_target} kcal 的需求，我为您安排了共计45分钟的中低强度活动。这将有效地...",
     "items": [
         {{
             "dayIndex": 1,

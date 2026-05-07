@@ -2,6 +2,7 @@
 Trip API application services.
 """
 from datetime import datetime, date, time
+from collections import Counter
 from typing import List, Dict, Any, Tuple, Optional
 import os
 import math
@@ -50,6 +51,7 @@ from app.services.trip_ai_service import get_trip_ai_service
 from app.services.chat_service import get_chat_service
 from app.services.mets_service import get_mets_service
 from app.services.weather_service import get_weather_service
+from app.services.poi_service import POIService, POIResult
 from app.services.offline_package_service import OfflinePackageService
 from app.services.agent_orchestrator.trip_agent_orchestrator import TripAgentOrchestrator
 
@@ -451,7 +453,14 @@ def delete_trip_by_id(db: Session, plan_id: int, user_id: int):
 
 
 
-def get_plan_b(db: Session, plan_id: int) -> PlanBResponse:
+def _dominant_place_type_from_items(items: List[Dict[str, Any]]) -> str:
+    types = [(it.get("place_type") or "walking").strip().lower() for it in items if it]
+    if not types:
+        return "walking"
+    return Counter(types).most_common(1)[0][0]
+
+
+def get_plan_b(db: Session, plan_id: int, force: bool = False) -> PlanBResponse:
     try:
         trip_plan = trip_plan_crud.get_trip_plan_by_id(db, plan_id)
         if not trip_plan:
@@ -474,15 +483,14 @@ def get_plan_b(db: Session, plan_id: int) -> PlanBResponse:
                 weather_data = weather_service.get_weather_by_address(trip_plan.destination)
         except Exception as weather_err:
             print(f"获取天气失败: {weather_err}")
-        # print(weather_data)
         weather_eval = weather_service.evaluate_weather(weather_data)
-        # print(weather_eval)
 
         weather_assessment = WeatherAssessment(
             is_bad_weather=weather_eval["is_bad_weather"],
             severity=weather_eval["severity"],
             description=weather_eval.get("description", ""),
             temperature=weather_data.get("temperature") if weather_data else None,
+            humidity=weather_data.get("humidity") if weather_data else None,
             windspeed=weather_data.get("windspeed") if weather_data else None,
             weathercode=weather_data.get("weathercode") if weather_data else None,
             recommendation=weather_eval.get("recommendation", ""),
@@ -493,6 +501,7 @@ def get_plan_b(db: Session, plan_id: int) -> PlanBResponse:
 
         original_items = []
         original_total_calories = 0.0
+        original_duration_minutes = 0
         for item in trip_items:
             item_dict = {
                 "place_name": item.place_name,
@@ -502,20 +511,33 @@ def get_plan_b(db: Session, plan_id: int) -> PlanBResponse:
             }
             original_items.append(item_dict)
             original_total_calories += item.cost or 0.0
+            original_duration_minutes += item.duration or 0
 
-        need_plan_b = weather_eval["is_bad_weather"]
-        alternatives = []
+        dominant_type = _dominant_place_type_from_items(original_items)
+
+        need_plan_b = weather_eval["is_bad_weather"] or force
+        alternatives: List[PlanBAlternative] = []
         plan_b_total_calories = 0.0
         reason = ""
+        alternative_locations: List[Dict[str, Any]] = []
+        detailed_advice = ""
+        advice_bullets: List[str] = []
 
         if need_plan_b:
             plan_b_result = weather_service.generate_plan_b(
-                original_items, weight_kg=user_weight
+                original_items,
+                weight_kg=user_weight,
+                weather_eval=weather_eval,
+                dominant_place_type=dominant_type,
+                total_duration_minutes=original_duration_minutes,
             )
             reason = (
                 f"当前天气：{weather_eval.get('description', '不佳')}，"
                 f"{weather_eval.get('recommendation', '建议改为室内运动')}"
             )
+
+            if force and not weather_eval["is_bad_weather"]:
+                reason = "用户强制请求 Plan B（测试或手动触发），与当前实况天气无关。"
 
             for alt in plan_b_result.get("alternatives", []):
                 alternatives.append(
@@ -527,9 +549,177 @@ def get_plan_b(db: Session, plan_id: int) -> PlanBResponse:
                         is_indoor=alt["is_indoor"],
                         description=alt["description"],
                         mets_value=alt.get("mets_value"),
+                        rationale=alt.get("rationale") or "",
                     )
                 )
             plan_b_total_calories = plan_b_result.get("plan_b_total_calories", 0.0)
+
+            # 结构化建议要点
+            advice_bullets.append(
+                f"原计划约 {round(original_total_calories, 1)} kcal、总时长约 {original_duration_minutes} 分钟，"
+                f"主导场景为「{dominant_type}」；下列室内组合在热量上尽量贴近目标。"
+            )
+            if weather_eval.get("warnings"):
+                for w in weather_eval["warnings"]:
+                    advice_bullets.append(w)
+            if weather_assessment.humidity is not None and weather_assessment.temperature is not None:
+                advice_bullets.append(
+                    f"实况湿度约 {weather_assessment.humidity:.0f}%、气温约 {weather_assessment.temperature:.1f}℃，"
+                    "室内空调环境下更利于控制强度与补水节奏。"
+                )
+            advice_bullets.append(
+                f"建议按顺序完成 {len(alternatives)} 项室内运动，合计约 {round(plan_b_total_calories, 1)} kcal；"
+                "若当日状态一般，可优先完成前两项并酌情缩短时长。"
+            )
+
+            detailed_advice = " ".join(advice_bullets)
+
+            # 高德：周边 + 关键词兜底，保证至少返回一条可展示地点
+            search_lat: Optional[float] = None
+            search_lng: Optional[float] = None
+            if trip_plan.latitude is not None and trip_plan.longitude is not None:
+                search_lat = float(trip_plan.latitude)
+                search_lng = float(trip_plan.longitude)
+            elif trip_plan.destination:
+                try:
+                    geo = weather_service.geocode_address(trip_plan.destination)
+                    search_lat = float(geo["latitude"])
+                    search_lng = float(geo["longitude"])
+                except Exception:
+                    pass
+
+            city_hint = (weather_data or {}).get("city") if isinstance(weather_data, dict) else None
+            if isinstance(city_hint, str):
+                city_hint = city_hint.strip() or None
+
+            try:
+                poi_service = POIService()
+                seen_ids: set = set()
+
+                def _add_pois(pois: List[POIResult]) -> None:
+                    for p in pois:
+                        d = p.to_dict()
+                        pid = d.get("poi_id") or d.get("name")
+                        if pid in seen_ids:
+                            continue
+                        seen_ids.add(pid)
+                        alternative_locations.append(d)
+
+                if poi_service.available and search_lat is not None and search_lng is not None:
+                    nearby = poi_service.search_for_exercise(
+                        latitude=search_lat,
+                        longitude=search_lng,
+                        exercise_type="indoor",
+                        radius=4000,
+                        limit=5,
+                    )
+                    _add_pois(nearby)
+
+                    if not alternative_locations and city_hint:
+                        for kw in ("综合体育馆", "健身中心", "羽毛球馆"):
+                            text_hits = poi_service.search_text(
+                                kw,
+                                city=city_hint,
+                                ref_lat=search_lat,
+                                ref_lng=search_lng,
+                                limit=5,
+                            )
+                            _add_pois(text_hits)
+                            if alternative_locations:
+                                break
+
+                    if not alternative_locations:
+                        text_hits = poi_service.search_text(
+                            "健身房",
+                            city=None,
+                            ref_lat=search_lat,
+                            ref_lng=search_lng,
+                            limit=5,
+                        )
+                        _add_pois(text_hits)
+
+                if not alternative_locations and search_lat is not None and search_lng is not None:
+                    alternative_locations.append(
+                        {
+                            "poi_id": "fallback_local",
+                            "name": "使用高德地图继续查找室内场馆",
+                            "address": (
+                                "当前关键词下未返回具体 POI。请在「高德地图」App 内搜索「健身房」「羽毛球馆」或「游泳馆」，"
+                                f"以计划位置为中心查看评价与距离。关联区域：{trip_plan.destination or '当前计划'}"
+                            ),
+                            "latitude": search_lat,
+                            "longitude": search_lng,
+                            "city": city_hint or "",
+                            "district": "",
+                            "type_name": "fallback_hint",
+                            "distance": None,
+                            "is_fallback": True,
+                        }
+                    )
+                elif not alternative_locations:
+                    alternative_locations.append(
+                        {
+                            "poi_id": "fallback_no_coords",
+                            "name": "缺少定位时的高德检索提示",
+                            "address": (
+                                "计划未保存经纬度且地址解析失败。请在「高德地图」手动搜索室内运动场馆，"
+                                "或在 App 内为该计划补充起点坐标后重试。"
+                            ),
+                            "latitude": 0.0,
+                            "longitude": 0.0,
+                            "city": city_hint or "",
+                            "district": "",
+                            "type_name": "fallback_hint",
+                            "distance": None,
+                            "is_fallback": True,
+                        }
+                    )
+
+                if alternative_locations and not alternative_locations[0].get("is_fallback"):
+                    top = alternative_locations[0]
+                    loc_name = top.get("name") or "附近场馆"
+                    loc_addr = top.get("address") or top.get("district") or ""
+                    dist = top.get("distance")
+                    dist_txt = f"直线约 {dist:.0f} 米" if isinstance(dist, (int, float)) else "距离见高德详情"
+                    detailed_advice = (
+                        f"{detailed_advice} 高德推荐首选替代地点：{loc_name}（{loc_addr}，{dist_txt}）。"
+                    )
+            except Exception as poi_err:
+                print(f"获取Plan B POI失败: {poi_err}")
+                detailed_advice = (
+                    f"{detailed_advice} 高德场馆接口暂时不可用，仍建议在高德地图中搜索「健身中心」等关键词。"
+                )
+                if not alternative_locations:
+                    if search_lat is not None and search_lng is not None:
+                        alternative_locations.append(
+                            {
+                                "poi_id": "fallback_after_error",
+                                "name": "使用高德地图继续查找室内场馆",
+                                "address": "检索过程异常，请在地图 App 内手动搜索「健身房」「羽毛球馆」等关键词。",
+                                "latitude": search_lat,
+                                "longitude": search_lng,
+                                "city": city_hint or "",
+                                "district": "",
+                                "type_name": "fallback_hint",
+                                "distance": None,
+                                "is_fallback": True,
+                            }
+                        )
+                    else:
+                        alternative_locations.append(
+                            {
+                                "poi_id": "fallback_after_error",
+                                "name": "缺少定位时的高德检索提示",
+                                "address": "检索异常且无法确定坐标，请在「高德地图」手动搜索室内运动场馆。",
+                                "latitude": 0.0,
+                                "longitude": 0.0,
+                                "city": city_hint or "",
+                                "district": "",
+                                "type_name": "fallback_hint",
+                                "distance": None,
+                                "is_fallback": True,
+                            }
+                        )
         else:
             reason = "当前天气适合户外运动，无需替代方案"
 
@@ -538,9 +728,14 @@ def get_plan_b(db: Session, plan_id: int) -> PlanBResponse:
             weather=weather_assessment,
             need_plan_b=need_plan_b,
             original_calories=round(original_total_calories, 1),
+            original_duration_minutes=original_duration_minutes,
             alternatives=alternatives,
             plan_b_total_calories=round(plan_b_total_calories, 1),
             reason=reason,
+            alternative_locations=alternative_locations,
+            detailed_advice=detailed_advice,
+            advice_bullets=advice_bullets,
+            forced_trigger=bool(force and need_plan_b),
         )
 
         message = "已生成室内替代方案" if need_plan_b else "天气良好，无需替代方案"

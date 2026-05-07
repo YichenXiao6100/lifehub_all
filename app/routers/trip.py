@@ -124,18 +124,20 @@ async def delete_trip_plan(
 @router.get("/plan-b/{plan_id}", response_model=PlanBResponse)
 async def get_plan_b(
     plan_id: int,
+    force: bool = Query(False, description="强制触发Plan B测试"),
     db: Session = Depends(get_db)
 ):
     """
     获取运动计划的天气动态调整方案（Plan B）
 
     根据运动计划所在位置的当前天气，评估是否适合户外运动。
-    如果天气恶劣（中雨、大雪、雷暴、极端温度、大风等），
+    如果天气恶劣（中雨、大雪、雷暴、极端温度、大风、闷热高湿等），
     自动生成室内替代运动方案，保持热量消耗目标接近原计划。
 
     - **plan_id**: 运动计划ID
+    - **force**: 传 `true` 时无视「天气良好」结论，强制生成 Plan B（含高德场馆建议），供联调与演示
     """
-    return trip_service.get_plan_b(db, plan_id)
+    return trip_service.get_plan_b(db, plan_id, force=force)
 
 
 @router.get("/{tripId}", response_model=TripDetailResponse)

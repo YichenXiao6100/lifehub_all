@@ -147,6 +147,70 @@ class POIService:
             logger.error(f"POI检索异常: {e}")
             return []
 
+    def search_text(
+        self,
+        keywords: str,
+        city: Optional[str] = None,
+        ref_lat: Optional[float] = None,
+        ref_lng: Optional[float] = None,
+        limit: int = 5,
+    ) -> List[POIResult]:
+        """关键词检索（高德地点搜索），用于周边无结果时在市内补充室内场馆。"""
+        if not self.available or not keywords:
+            return []
+
+        params: Dict[str, Any] = {
+            "key": self.api_key,
+            "keywords": keywords,
+            "offset": limit,
+            "page": 1,
+            "extensions": "base",
+            "output": "json",
+        }
+        if city:
+            params["city"] = city
+            params["citylimit"] = "true"
+
+        try:
+            resp = requests.get(self.TEXT_API, params=params, timeout=8)
+            data = resp.json()
+            if data.get("status") != "1":
+                logger.warning(f"高德关键词检索失败: {data.get('info')}")
+                return []
+            pois = data.get("pois") or []
+            ref_la = ref_lat if ref_lat is not None else 0.0
+            ref_lo = ref_lng if ref_lng is not None else 0.0
+            if ref_lat is None or ref_lng is None:
+                parsed: List[POIResult] = []
+                for poi in pois:
+                    try:
+                        loc = poi.get("location", "")
+                        if not loc or "," not in loc:
+                            continue
+                        lng_str, lat_str = loc.split(",")
+                        lat = float(lat_str)
+                        lng = float(lng_str)
+                        parsed.append(
+                            POIResult(
+                                poi_id=poi.get("id", ""),
+                                name=poi.get("name", ""),
+                                address=poi.get("address", "") if isinstance(poi.get("address"), str) else "",
+                                latitude=lat,
+                                longitude=lng,
+                                city=poi.get("cityname", ""),
+                                district=poi.get("adname", ""),
+                                type_name=poi.get("type", ""),
+                                distance=None,
+                            )
+                        )
+                    except (ValueError, TypeError):
+                        continue
+                return parsed[:limit]
+            return self._parse_pois(pois, ref_la, ref_lo)[:limit]
+        except Exception as e:
+            logger.error(f"关键词POI检索异常: {e}")
+            return []
+
     def search_for_exercise(
         self,
         latitude: float,
