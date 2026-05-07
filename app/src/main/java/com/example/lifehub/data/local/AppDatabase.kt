@@ -31,7 +31,7 @@ import com.example.lifehub.data.local.entity.UserEntity
         ChatSessionEntity::class,
         ChatMessageEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -97,12 +97,20 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+            val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+                override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    database.execSQL(
+                        "ALTER TABLE `trip_plans` ADD COLUMN `ai_advice_bullets_json` TEXT"
+                    )
+                }
+            }
+
             return Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration()
                 .build()
         }

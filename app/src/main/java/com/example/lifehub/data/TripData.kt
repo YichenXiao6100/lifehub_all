@@ -11,6 +11,7 @@ data class TripPlan(
         @SerializedName("endDate") val endDate: String,
         @SerializedName("aiExplanation") val aiExplanation: String? = null,
         @SerializedName("items") val items: List<TripItem> = emptyList(),
+        @SerializedName("aiAdviceBullets") val aiAdviceBullets: List<String>? = null,
         @SerializedName("agentTrace") val agentTrace: List<AgentTraceStep>? = null
 )
 
@@ -33,6 +34,20 @@ data class TripSummary(
         @SerializedName("itemCount") val itemCount: Int = 0
 )
 
+/** 节点关联地点（与后端 TripItemData.place / PlaceInfo 对齐） */
+data class TripPlaceInfo(
+        @SerializedName("poiId") val poiId: String? = null,
+        @SerializedName("name") val name: String? = null,
+        @SerializedName("address") val address: String? = null,
+        @SerializedName("latitude") val latitude: Double? = null,
+        @SerializedName("longitude") val longitude: Double? = null,
+        @SerializedName("city") val city: String? = null,
+        @SerializedName("district") val district: String? = null,
+        @SerializedName("distance") val distance: Double? = null,
+        @SerializedName("navigationUri") val navigationUri: String? = null,
+        @SerializedName("markerUri") val markerUri: String? = null,
+)
+
 /** 行程节点数据模型 */
 data class TripItem(
         @SerializedName("dayIndex") val dayIndex: Int,
@@ -42,7 +57,10 @@ data class TripItem(
         val placeType: String?, // attraction/dining/transport/accommodation
         @SerializedName("duration") val duration: Int?, // 分钟
         @SerializedName("cost") val cost: Double?,
-        @SerializedName("notes") val notes: String?
+        @SerializedName("notes") val notes: String? = null,
+        @SerializedName("metsValue") val metsValue: Double? = null,
+        @SerializedName("calculationBasis") val calculationBasis: String? = null,
+        @SerializedName("place") val place: TripPlaceInfo? = null,
 )
 
 /** 生成行程请求（现用于运动计划） */

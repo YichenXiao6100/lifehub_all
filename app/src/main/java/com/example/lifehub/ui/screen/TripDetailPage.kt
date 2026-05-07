@@ -1,5 +1,7 @@
 package com.example.lifehub.ui.screen
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -178,9 +180,18 @@ fun TripDetailPage(
                                                 verticalArrangement = Arrangement.spacedBy(24.dp)
                                         ) {
                                                 // AI生成解释说明区域
-                                                if (!tripPlan.aiExplanation.isNullOrBlank()) {
+                                                if (!tripPlan.aiExplanation.isNullOrBlank() ||
+                                                                !tripPlan.aiAdviceBullets.isNullOrEmpty()
+                                                ) {
                                                         item {
-                                                                AiExplanationCard(explanation = tripPlan.aiExplanation)
+                                                                AiExplanationCard(
+                                                                        explanation =
+                                                                                tripPlan.aiExplanation
+                                                                                        ?: "",
+                                                                        bullets =
+                                                                                tripPlan.aiAdviceBullets
+                                                                                        ?: emptyList()
+                                                                )
                                                         }
                                                 }
 
@@ -427,7 +438,10 @@ fun groupItemsByDay(
                                                                         item.duration?.let {
                                                                                 "${it}分钟"
                                                                         },
-                                                                notes = item.notes
+                                                                notes = item.notes,
+                                                                navigationUri =
+                                                                        item.place?.navigationUri,
+                                                                markerUri = item.place?.markerUri
                                                         )
                                                 }
                                 )
@@ -468,7 +482,10 @@ fun groupItemsByDay(
                                                                         item.duration?.let {
                                                                                 "${it}分钟"
                                                                         },
-                                                                notes = item.notes
+                                                                notes = item.notes,
+                                                                navigationUri =
+                                                                        item.place?.navigationUri,
+                                                                markerUri = item.place?.markerUri
                                                         )
                                                 }
                                 )
@@ -806,6 +823,7 @@ private fun DaySection(dayData: DayData) {
 
 @Composable
 private fun TimelineItem(item: TripItemData, isLast: Boolean) {
+        val context = LocalContext.current
         Row {
                 // 时间轴指示器
                 Column(
@@ -953,6 +971,81 @@ private fun TimelineItem(item: TripItemData, isLast: Boolean) {
                                                 color = TextSecondary
                                         )
                                 }
+
+                                if (!item.navigationUri.isNullOrBlank() ||
+                                                !item.markerUri.isNullOrBlank()
+                                ) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                                if (!item.navigationUri.isNullOrBlank()) {
+                                                        TextButton(
+                                                                onClick = {
+                                                                        context.startActivity(
+                                                                                Intent(
+                                                                                        Intent.ACTION_VIEW,
+                                                                                        Uri.parse(
+                                                                                                item.navigationUri
+                                                                                        )
+                                                                                )
+                                                                        )
+                                                                },
+                                                                contentPadding =
+                                                                        PaddingValues(
+                                                                                horizontal = 4.dp,
+                                                                                vertical = 0.dp
+                                                                        )
+                                                        ) {
+                                                                Icon(
+                                                                        imageVector =
+                                                                                Icons.Default
+                                                                                        .DirectionsWalk,
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.size(16.dp),
+                                                                        tint = ForestGreen
+                                                                )
+                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Text(
+                                                                        text = "高德步行导航",
+                                                                        fontSize = 11.sp,
+                                                                        color = ForestGreen
+                                                                )
+                                                        }
+                                                }
+                                                if (!item.markerUri.isNullOrBlank()) {
+                                                        TextButton(
+                                                                onClick = {
+                                                                        context.startActivity(
+                                                                                Intent(
+                                                                                        Intent.ACTION_VIEW,
+                                                                                        Uri.parse(item.markerUri)
+                                                                                )
+                                                                        )
+                                                                },
+                                                                contentPadding =
+                                                                        PaddingValues(
+                                                                                horizontal = 4.dp,
+                                                                                vertical = 0.dp
+                                                                        )
+                                                        ) {
+                                                                Icon(
+                                                                        imageVector = Icons.Default.Place,
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.size(16.dp),
+                                                                        tint = SkyBlue
+                                                                )
+                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Text(
+                                                                        text = "地图标点",
+                                                                        fontSize = 11.sp,
+                                                                        color = SkyBlue
+                                                                )
+                                                        }
+                                                }
+                                        }
+                                }
                         }
                 }
         }
@@ -986,7 +1079,9 @@ data class TripItemData(
         val time: String?,
         val cost: String?,
         val duration: String?,
-        val notes: String?
+        val notes: String?,
+        val navigationUri: String? = null,
+        val markerUri: String? = null,
 )
 
 // ==================== Phase 27: 开始运动按钮 ====================
@@ -1361,36 +1456,81 @@ private fun RouteMapSection(
 }
 
 @Composable
-fun AiExplanationCard(explanation: String) {
+fun AiExplanationCard(
+        explanation: String,
+        bullets: List<String> = emptyList(),
+) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        shape = RoundedCornerShape(12.dp)
+            modifier = Modifier.fillMaxWidth(),
+            colors =
+                    CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+            shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = "AI 规划说明",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(20.dp)
+                        imageVector = Icons.Default.Info,
+                        contentDescription = "AI 规划说明",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "AI 规划说明",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Bold
+                        text = "AI 规划说明",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = explanation,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                lineHeight = 22.sp
-            )
+            if (bullets.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                        text = "执行要点",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                bullets.forEachIndexed { i, line ->
+                    Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier.padding(vertical = 3.dp)
+                    ) {
+                        Text(
+                                text = "${i + 1}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ForestGreen,
+                                fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                lineHeight = 20.sp,
+                                modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            if (explanation.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                        text = "详细说明",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                        text = explanation,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        lineHeight = 22.sp
+                )
+            }
         }
     }
 }

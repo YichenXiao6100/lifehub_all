@@ -23,6 +23,8 @@ data class TripPlanEntity(
     val endDate: String,
     @ColumnInfo(name = "ai_explanation")
     val aiExplanation: String? = null,
+    @ColumnInfo(name = "ai_advice_bullets_json")
+    val aiAdviceBulletsJson: String? = null,
     @ColumnInfo(name = "items_json")
     val itemsJson: String = "[]",
     @ColumnInfo(name = "last_synced_at")

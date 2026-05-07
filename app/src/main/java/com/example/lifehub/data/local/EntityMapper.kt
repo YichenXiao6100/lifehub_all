@@ -220,6 +220,8 @@ object EntityMapper {
             startDate = plan.startDate,
             endDate = plan.endDate,
             aiExplanation = plan.aiExplanation,
+            aiAdviceBulletsJson =
+                    plan.aiAdviceBullets?.let { gson.toJson(it) },
             itemsJson = gson.toJson(plan.items),
             lastSyncedAt = System.currentTimeMillis()
         )
@@ -233,6 +235,15 @@ object EntityMapper {
         } catch (e: Exception) {
             emptyList()
         }
+        val bulletsType = object : TypeToken<List<String>>() {}.type
+        val bullets: List<String>? =
+                entity.aiAdviceBulletsJson?.let { json ->
+                    try {
+                        gson.fromJson<List<String>>(json, bulletsType)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
         return TripPlan(
             tripId = entity.tripId,
             title = entity.title,
@@ -240,6 +251,7 @@ object EntityMapper {
             startDate = entity.startDate,
             endDate = entity.endDate,
             aiExplanation = entity.aiExplanation,
+            aiAdviceBullets = bullets,
             items = items
         )
     }
