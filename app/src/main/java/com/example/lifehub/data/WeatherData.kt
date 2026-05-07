@@ -40,7 +40,8 @@ data class WeatherAssessment(
     val windspeed: Double?,
     val weathercode: Int?,
     val recommendation: String,
-    val warnings: List<String>?
+    val warnings: List<String>?,
+    val humidity: Double? = null
 )
 
 /** Plan B 室内替代运动项（对应后端 PlanBAlternative） */
@@ -51,7 +52,22 @@ data class PlanBAlternative(
     val calories: Double,
     val is_indoor: Boolean,
     val description: String,
-    val mets_value: Double?
+    val mets_value: Double?,
+    val rationale: String? = null
+)
+
+/** 高德 POI / 兜底地点（对应后端 alternative_locations 元素） */
+data class PlanBLocationRow(
+    val poi_id: String? = null,
+    val name: String? = null,
+    val address: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val city: String? = null,
+    val district: String? = null,
+    val type_name: String? = null,
+    val distance: Double? = null,
+    val is_fallback: Boolean? = null
 )
 
 /** Plan B 响应数据（对应后端 PlanBData） */
@@ -62,7 +78,12 @@ data class PlanBData(
     val original_calories: Double,
     val alternatives: List<PlanBAlternative>,
     val plan_b_total_calories: Double,
-    val reason: String
+    val reason: String,
+    val detailed_advice: String? = null,
+    val alternative_locations: List<PlanBLocationRow>? = null,
+    val advice_bullets: List<String>? = null,
+    val forced_trigger: Boolean? = null,
+    val original_duration_minutes: Int? = null
 )
 
 /** Plan B 响应（对应后端 PlanBResponse） */

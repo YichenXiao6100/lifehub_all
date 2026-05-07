@@ -548,12 +548,15 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
      * 获取运动计划的Plan B（天气动态调整方案）
      * @param planId 运动计划ID
      */
-    fun fetchPlanB(planId: Int) {
+    /**
+     * @param force 为 true 时请求 `?force=true`，无视好天气仍生成 Plan B，便于测试高德建议与文案
+     */
+    fun fetchPlanB(planId: Int, force: Boolean = false) {
         viewModelScope.launch {
             _planBState.value = PlanBState.Loading
 
             try {
-                val response = apiService.getPlanB(planId)
+                val response = apiService.getPlanB(planId, force = force)
 
                 if (response.code == 200 && response.data != null) {
                     _planBState.value = PlanBState.Success(response.data)

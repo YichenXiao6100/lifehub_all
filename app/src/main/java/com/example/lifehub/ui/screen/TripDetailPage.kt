@@ -220,13 +220,28 @@ fun TripDetailPage(
 
                                                 // Phase 33: 天气预警与Plan B展示区域
                                                 item {
+                                                        val pid = tripId.toIntOrNull()
                                                         PlanBSection(
                                                                 planBState = planBState,
                                                                 onRetry = {
-                                                                        tripId.toIntOrNull()?.let {
-                                                                                tripViewModel.fetchPlanB(it)
+                                                                        pid?.let {
+                                                                                tripViewModel.fetchPlanB(
+                                                                                        it
+                                                                                )
                                                                         }
-                                                                }
+                                                                },
+                                                                planId = pid,
+                                                                onForcePlanB =
+                                                                        pid?.let { id ->
+                                                                                {
+                                                                                        tripViewModel
+                                                                                                .fetchPlanB(
+                                                                                                        id,
+                                                                                                        force =
+                                                                                                                true
+                                                                                                )
+                                                                                }
+                                                                        }
                                                         )
                                                 }
 

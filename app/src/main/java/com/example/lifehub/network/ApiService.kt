@@ -260,7 +260,10 @@ interface ApiService {
          * @return Plan B数据（含天气评估和室内替代方案）
          */
         @GET("/api/trip/plan-b/{plan_id}")
-        suspend fun getPlanB(@Path("plan_id") planId: Int): PlanBResponse
+        suspend fun getPlanB(
+                @Path("plan_id") planId: Int,
+                @Query("force") force: Boolean = false
+        ): PlanBResponse
 
         // ==================== 餐前餐后对比服务 ====================
 

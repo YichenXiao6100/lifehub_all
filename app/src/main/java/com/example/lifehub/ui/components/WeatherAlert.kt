@@ -1,7 +1,10 @@
 package com.example.lifehub.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -10,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -20,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lifehub.data.PlanBAlternative
 import com.example.lifehub.data.PlanBData
+import com.example.lifehub.data.PlanBLocationRow
 import com.example.lifehub.data.WeatherAssessment
 import com.example.lifehub.ui.theme.*
 import com.example.lifehub.viewmodel.PlanBState
@@ -109,6 +114,14 @@ fun WeatherAlertBanner(
                                 fontWeight = FontWeight.Medium
                         )
                     }
+
+                    weatherAssessment.humidity?.let { h ->
+                        Text(
+                                text = "相对湿度约 ${h.toInt()}%",
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                        )
+                    }
                 }
             }
         }
@@ -125,6 +138,8 @@ fun PlanBCard(
         modifier: Modifier = Modifier
 ) {
     if (!planBData.need_plan_b) return
+
+    val context = LocalContext.current
 
     Card(
             modifier = modifier
@@ -162,6 +177,20 @@ fun PlanBCard(
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                 )
+                if (planBData.forced_trigger == true) {
+                    Surface(
+                            color = VitalOrangeLight.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                                text = "测试强制",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                fontSize = 10.sp,
+                                color = VitalOrange,
+                                fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
 
             // 原因说明
@@ -171,17 +200,144 @@ fun PlanBCard(
                     color = TextSecondary
             )
 
+            planBData.original_duration_minutes?.takeIf { it > 0 }?.let { mins ->
+                Text(
+                        text = "原计划各节点合计约 $mins 分钟",
+                        fontSize = 12.sp,
+                        color = TextTertiary
+                )
+            }
+
+            // 结构化要点
+            planBData.advice_bullets?.takeIf { it.isNotEmpty() }?.let { bullets ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    bullets.forEachIndexed { i, line ->
+                        Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                    text = "${i + 1}.",
+                                    fontSize = 12.sp,
+                                    color = VitalOrange,
+                                    fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                    text = line,
+                                    fontSize = 12.sp,
+                                    color = TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            planBData.detailed_advice?.takeIf { it.isNotBlank() }?.let { full ->
+                Text(
+                        text = full,
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        lineHeight = 17.sp
+                )
+            }
+
             // 热量对比卡片
             CalorieComparisonRow(
                     originalCalories = planBData.original_calories,
                     planBCalories = planBData.plan_b_total_calories
             )
 
+            // 高德推荐地点
+            val locs = planBData.alternative_locations.orEmpty()
+            if (locs.isNotEmpty()) {
+                Text(
+                        text = "高德地图 · 替代地点参考",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                )
+                locs.forEach { loc ->
+                    PlanBLocationCard(
+                            loc = loc,
+                            onOpenMap = { row ->
+                                val lat = row.latitude
+                                val lng = row.longitude
+                                if (lat != null && lng != null && lat != 0.0 && lng != 0.0) {
+                                    val name = Uri.encode(row.name ?: "地点")
+                                    val url =
+                                            "https://uri.amap.com/marker?position=$lng,$lat&name=$name"
+                                    context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    )
+                                }
+                            }
+                    )
+                }
+            }
+
             // 替代运动列表
             planBData.alternatives.forEach { alt ->
                 PlanBAlternativeItem(alternative = alt)
             }
         }
+    }
+}
+
+@Composable
+private fun PlanBLocationCard(
+        loc: PlanBLocationRow,
+        onOpenMap: (PlanBLocationRow) -> Unit
+) {
+    val dist = loc.distance
+    val distLabel =
+            when {
+                dist == null -> null
+                else -> "直线约 ${dist.toInt()} m"
+            }
+    Column(
+            modifier =
+                    Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFEFF6FF))
+                            .clickable {
+                                onOpenMap(loc)
+                            }
+                            .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                    imageVector = Icons.Default.Place,
+                    contentDescription = null,
+                    tint = SkyBlue,
+                    modifier = Modifier.size(20.dp)
+            )
+            Text(
+                    text = loc.name ?: "未命名地点",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+            )
+            if (loc.is_fallback == true) {
+                Text(text = "提示", fontSize = 10.sp, color = TextTertiary)
+            }
+        }
+        loc.address?.takeIf { it.isNotBlank() }?.let {
+            Text(text = it, fontSize = 11.sp, color = TextSecondary, lineHeight = 15.sp)
+        }
+        distLabel?.let {
+            Text(text = it, fontSize = 11.sp, color = TextTertiary)
+        }
+        Text(
+                text = "点击在浏览器/高德中打开位置（若已安装高德可跳转 App）",
+                fontSize = 10.sp,
+                color = SkyBlue
+        )
     }
 }
 
@@ -287,6 +443,14 @@ private fun PlanBAlternativeItem(alternative: PlanBAlternative) {
                     fontSize = 11.sp,
                     color = TextSecondary
             )
+            alternative.rationale?.takeIf { it.isNotBlank() }?.let { r ->
+                Text(
+                        text = r,
+                        fontSize = 11.sp,
+                        color = TextTertiary,
+                        lineHeight = 15.sp
+                )
+            }
         }
 
         // 时长和热量
@@ -318,14 +482,18 @@ private fun PlanBAlternativeItem(alternative: PlanBAlternative) {
 fun PlanBSection(
         planBState: PlanBState,
         onRetry: () -> Unit,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
+        planId: Int? = null,
+        onForcePlanB: (() -> Unit)? = null
 ) {
-    when (planBState) {
+    Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        when (planBState) {
         is PlanBState.Loading -> {
             Box(
-                    modifier = modifier
-                            .fillMaxWidth()
-                            .padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(8.dp),
                     contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -349,7 +517,7 @@ fun PlanBSection(
             val data = planBState.data
 
             Column(
-                    modifier = modifier,
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 天气预警横幅
@@ -363,7 +531,7 @@ fun PlanBSection(
         }
         is PlanBState.Error -> {
             Row(
-                    modifier = modifier
+                    modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(ErrorRed.copy(alpha = 0.1f))
@@ -390,6 +558,31 @@ fun PlanBSection(
         }
         is PlanBState.Idle -> {
             // 空闲状态不展示内容
+        }
+    }
+
+        if (planId != null && onForcePlanB != null) {
+            OutlinedButton(
+                    onClick = onForcePlanB,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors =
+                            ButtonDefaults.outlinedButtonColors(
+                                    contentColor = VitalOrange
+                            )
+            ) {
+                Icon(
+                        imageVector = Icons.Default.FlashOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = "强制加载 Plan B（测试）", fontSize = 13.sp)
+            }
+            Text(
+                    text = "无视「天气良好」结论，强制生成室内方案与高德地点建议，便于联调展示。",
+                    fontSize = 11.sp,
+                    color = TextTertiary
+            )
         }
     }
 }

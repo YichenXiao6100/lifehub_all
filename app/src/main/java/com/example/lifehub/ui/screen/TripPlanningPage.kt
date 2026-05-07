@@ -563,6 +563,12 @@ private fun ChatBubble(message: AgentMessage, onViewPlan: (Int) -> Unit) {
                     Spacer(Modifier.height(6.dp))
                 }
                 Text(message.content, color = if (isUser) Color.White else PlanPrimary)
+                
+                if (!isUser && message.trace.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    AgentTraceCard(message.trace)
+                }
+
                 if (message.tripId != null) {
                     Spacer(Modifier.height(10.dp))
                     Button(
