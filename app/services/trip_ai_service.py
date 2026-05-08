@@ -58,7 +58,15 @@ class TripAIService():
 
 
 
-    def generate_trip(self, query: str, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None, user_id: int = None) -> dict:
+    def generate_trip(
+        self,
+        query: str,
+        preferences: dict = None,
+        calories_intake: float = 0.0,
+        user_location: dict = None,
+        user_id: int = None,
+        user_weight_kg: Optional[float] = None,
+    ) -> dict:
         """
         生成运动计划（餐后运动规划）
 
@@ -72,11 +80,17 @@ class TripAIService():
         Returns:
             包含运动计划数据的字典
         """
-        # 第一步：提取运动意图
-        intent = self._extract_exercise_intent(query, preferences, calories_intake, user_location, user_id)
+        from app.services.mets_service import get_mets_service
 
+        w = float(user_weight_kg) if user_weight_kg and user_weight_kg > 0 else get_mets_service().DEFAULT_WEIGHT_KG
+        # 第一步：提取运动意图（传入体重用于纠正「目标消耗=全天摄入」等错误）
+        intent = self._extract_exercise_intent(
+            query, preferences, calories_intake, user_location, user_id, user_weight_kg=w
+        )
         # 第二步：生成运动计划
-        trip_data = self._generate_exercise_plan(intent, preferences, calories_intake, user_location, query, user_id)
+        trip_data = self._generate_exercise_plan(
+            intent, preferences, calories_intake, user_location, query, user_id, user_weight_kg=w
+        )
 
         # 第三步：POI增强 - 用真实地点替换LLM虚构地点
         trip_data = self._enrich_plan_with_poi(trip_data, user_location)
@@ -196,12 +210,19 @@ class TripAIService():
             return province
         return full_address or None
 
-    def _build_default_exercise_intent(self, calories_intake: float, user_location: Optional[dict]) -> dict:
+    def _build_default_exercise_intent(
+        self,
+        calories_intake: float,
+        user_location: Optional[dict],
+        user_weight_kg: Optional[float] = None,
+    ) -> dict:
         """构建意图提取失败时的默认值。"""
         from datetime import datetime
 
         today = datetime.now().date()
-        calories_target = int(calories_intake * 0.4) if calories_intake > 0 else 200
+        calories_target = self._resolve_reasonable_calories_target(
+            None, calories_intake, user_weight_kg
+        )
         default_destination = "当前位置附近" if user_location else "附近"
         return {
             "destination": default_destination,
@@ -229,18 +250,83 @@ class TripAIService():
             total += int(float(m.group(1)) * 60)
         return total if total > 0 else None
 
+    @staticmethod
+    def _clamp_user_weight_kg(w: Optional[float]) -> float:
+        from app.services.mets_service import get_mets_service
+
+        default = get_mets_service().DEFAULT_WEIGHT_KG
+        try:
+            x = float(w) if w is not None and float(w) > 0 else default
+        except (TypeError, ValueError):
+            x = default
+        return max(40.0, min(130.0, x))
+
+    @staticmethod
+    def _coerce_calories_target_value(value: Any) -> Optional[int]:
+        if value is None:
+            return None
+        try:
+            if isinstance(value, str):
+                m = re.search(r"(\d+)", value.strip())
+                return int(m.group(1)) if m else None
+            v = int(float(value))
+            return v if v > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _resolve_reasonable_calories_target(
+        raw_target: Optional[int],
+        calories_intake: float,
+        user_weight_kg: Optional[float],
+    ) -> int:
+        """
+        calories_target 表示「本次运动计划希望累计消耗」，绝不能等于用户全天饮食摄入。
+        模型常错误地把今日摄入照抄为目标消耗，这里用规则纠正。
+        """
+        w = TripAIService._clamp_user_weight_kg(user_weight_kg)
+        intake = max(0.0, float(calories_intake or 0.0))
+
+        def default_session_target() -> int:
+            if intake > 0.0:
+                v = int(0.15 * intake + 2.2 * w)
+                return max(220, min(680, v))
+            v2 = int(4.0 * w)
+            return max(200, min(520, v2))
+
+        raw = raw_target
+        if raw is None or raw <= 0:
+            return default_session_target()
+
+        ct = max(1, int(raw))
+        # 单次锻炼经验上限（kcal），与体重相关
+        session_ceiling = min(1000, max(560, int(12.5 * w)))
+
+        if intake >= 250.0:
+            if ct >= intake * 0.72:
+                return default_session_target()
+            near = max(30.0, 0.02 * intake)
+            if abs(float(ct) - intake) <= near:
+                return default_session_target()
+
+        ct = min(ct, session_ceiling)
+        return max(120, ct)
+
     def _normalize_exercise_intent(
         self,
         intent: dict,
         calories_intake: float,
         query: str,
         user_location: Optional[dict],
+        user_weight_kg: Optional[float] = None,
     ) -> dict:
         """对模型返回的运动意图进行规则化，提升稳定性。"""
         intent = self._fix_date_and_days(intent)
 
-        if not intent.get("calories_target"):
-            intent["calories_target"] = int(calories_intake * 0.4) if calories_intake > 0 else 200
+        raw_ct = self._coerce_calories_target_value(intent.get("calories_target"))
+        intent["calories_target"] = self._resolve_reasonable_calories_target(
+            raw_ct, calories_intake, user_weight_kg
+        )
 
         if not intent.get("destination"):
             intent["destination"] = None
@@ -268,7 +354,15 @@ class TripAIService():
 
         return intent
 
-    def _extract_exercise_intent(self, query: str, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None, user_id: int = None) -> dict:
+    def _extract_exercise_intent(
+        self,
+        query: str,
+        preferences: dict = None,
+        calories_intake: float = 0.0,
+        user_location: dict = None,
+        user_id: int = None,
+        user_weight_kg: Optional[float] = None,
+    ) -> dict:
         """提取运动意图（简化版：经纬度优先 + 规则校验兜底）。"""
         calories_info = f"\n用户今日已摄入卡路里：{calories_intake:.1f} kcal"
         from datetime import datetime
@@ -290,7 +384,7 @@ class TripAIService():
 1. startDate: 运动开始日期（YYYY-MM-DD格式）
 2. endDate: 运动结束日期（YYYY-MM-DD格式）
 3. days: 运动天数（整数）
-4. calories_target: 目标消耗卡路里（整数，单位：kcal，如果未指定则根据已摄入卡路里推算）
+4. calories_target: **本次运动计划**希望累计消耗的卡路里（整数，kcal）。这是单次/本轮锻炼的能量目标，**绝不是**用户「今日饮食已摄入」的总热量；二者含义不同，禁止把上方提示里的摄入数字抄成本字段。用户未明确说要消耗多少时，填入 null 或不填（由后端规则推算合理单次目标，通常约在数百 kcal）。
 5. exercise_type: 运动类型偏好（如"散步"、"跑步"、"骑行"、"游泳"等，如果未指定则为null）
 6. duration_minutes: 期望运动时长（整数，分钟，如"30分钟"→30，未指定则为null）
 7. intensity: 运动强度（"低"/"中"/"高"，根据运动类型和用户描述推断，未指定则为null）
@@ -347,7 +441,9 @@ class TripAIService():
                 if json_start != -1 and json_end > json_start:
                     json_str = content[json_start:json_end]
                     intent = json.loads(json_str)
-                    intent = self._normalize_exercise_intent(intent, calories_intake, query, user_location)
+                    intent = self._normalize_exercise_intent(
+                        intent, calories_intake, query, user_location, user_weight_kg=user_weight_kg
+                    )
                     intent["geo_info"] = geo_info
                     intent["destination"] = stable_destination
 
@@ -381,12 +477,23 @@ class TripAIService():
                 error_message=str(e),
             )
             print(f"提取运动意图失败: {str(e)}")
-            fallback_intent = self._build_default_exercise_intent(calories_intake, user_location)
+            fallback_intent = self._build_default_exercise_intent(
+                calories_intake, user_location, user_weight_kg=user_weight_kg
+            )
             fallback_intent["geo_info"] = geo_info
             fallback_intent["destination"] = stable_destination
             return fallback_intent
 
-    def _generate_exercise_plan(self, intent: dict, preferences: dict = None, calories_intake: float = 0.0, user_location: dict = None, query: str = "", user_id: int = None) -> dict:
+    def _generate_exercise_plan(
+        self,
+        intent: dict,
+        preferences: dict = None,
+        calories_intake: float = 0.0,
+        user_location: dict = None,
+        query: str = "",
+        user_id: int = None,
+        user_weight_kg: float = 70.0,
+    ) -> dict:
         """生成运动计划"""
         geo_info = intent.get("geo_info") if isinstance(intent.get("geo_info"), dict) else None
         destination = intent.get("destination") or self._destination_from_geo_info(geo_info) or "运动场所"
@@ -408,9 +515,22 @@ class TripAIService():
                 }
                 preference_text += f"健康目标：{health_goal_map.get(health_goal, health_goal)}。"
 
+        w_kg = float(user_weight_kg) if user_weight_kg and user_weight_kg > 0 else 70.0
+        weight_context = (
+            f"\n【系统档案】用户体重（用于 METs 与热量估算的唯一依据）：{w_kg:.1f} kg。"
+            "aiExplanation 中若需提及体重，仅可使用该数值，禁止假设或编造其它体重（如「例如70kg」「假设体重」等）。"
+        )
         calories_context = ""
         if calories_intake > 0:
-            calories_context = f"\n用户今日已摄入卡路里：{calories_intake:.1f} kcal，建议通过运动消耗约 {calories_target} kcal。"
+            calories_context = (
+                f"\n【今日摄入】用户今日已记录饮食摄入约 {calories_intake:.0f} kcal。"
+                f"请在 aiExplanation 中明确说明：该摄入水平与本计划目标消耗（约 {calories_target} kcal）"
+                "如何共同影响当日能量平衡（例如餐后活动、控制强度、避免过度节食等），不得忽略摄入数据。"
+            )
+        else:
+            calories_context = (
+                "\n【今日摄入】当前尚无今日饮食记录或摄入为 0；aiExplanation 中可建议用户记录饮食，并说明本计划对达成消耗目标的作用。"
+            )
 
         # 仅使用上游传入的geo_info，避免重复逆地理编码
         final_city = (geo_info or {}).get("city")
@@ -472,6 +592,7 @@ class TripAIService():
 运动区域：{destination}
 运动日期：{start_date} 至 {end_date}（共{days}天）
 目标消耗卡路里：{calories_target} kcal
+{weight_context}
 {duration_hint}
 {exercise_type_text}
 {preference_text}
@@ -496,7 +617,7 @@ class TripAIService():
 6. title个性化，反映运动内容。
 7. 不同节点允许使用相同占位名称。
 8. 运动类型有walking/running/cycling/jogging/park/gym/indoor/outdoor/swiming/hiking等，如果用户明确指定运动地点和类型则听用户的，否则运动类型尽量从这里面选择。
-9. 生成 aiExplanation：不少于约 280 字的多段中文说明，必须分段落或换行，依次写清：①如何理解用户需求与约束；②总卡路里/总时长/天数如何拆到各节点；③各运动类型与强度递进理由；④补水、热身拉伸、天气与安全的注意点。禁止占位符与空话套话。
+9. 生成 aiExplanation：不少于约 280 字的多段中文说明，必须分段落或换行，依次写清：①如何理解用户需求与约束；②总卡路里/总时长/天数如何拆到各节点；③结合上文【今日摄入】说明对运动强度与安排的影响；④各运动类型与强度递进理由；⑤补水、热身拉伸、天气与安全的注意点。禁止占位符与空话套话；禁止出现与【系统档案】不一致的体重数字。
 10. 生成 aiAdviceBullets：字符串数组，6～10 条，每条一句独立要点（执行顺序、强度、时长分配、与摄入/目标关系、可替代调整等），风格参考运动教练手记，便于 App 分条展示。
 
 仅返回JSON，不要其他解释。
@@ -536,6 +657,7 @@ class TripAIService():
                     "end_date": end_date,
                     "days": str(days),
                     "calories_target": str(calories_target),
+                    "weight_context": weight_context,
                     "duration_hint": duration_hint,
                     "exercise_type_text": exercise_type_text,
                     "preference_text": preference_text,
@@ -622,7 +744,12 @@ class TripAIService():
             )
             print(f"生成运动计划失败: {str(e)}")
             # 返回默认运动计划
-            return self._get_default_exercise_plan(intent, calories_target)
+            return self._get_default_exercise_plan(
+                intent,
+                calories_target,
+                user_weight_kg=w_kg,
+                calories_intake=calories_intake,
+            )
 
     def _fix_date_and_days(self, intent: dict) -> dict:
         """修复日期和天数，处理周末、多天等情况"""
@@ -1134,7 +1261,13 @@ class TripAIService():
 
         return trip_data
 
-    def _get_default_exercise_plan(self, intent: dict, calories_target: int = 200) -> dict:
+    def _get_default_exercise_plan(
+        self,
+        intent: dict,
+        calories_target: int = 200,
+        user_weight_kg: float = 70.0,
+        calories_intake: float = 0.0,
+    ) -> dict:
         """返回默认运动计划（当AI调用失败时）"""
         destination = intent.get("destination", "附近")
         start_date = intent.get("startDate")
@@ -1188,8 +1321,15 @@ class TripAIService():
             }
         ]
         total_min = sum(int(x.get("duration") or 0) for x in final_items)
+        w = float(user_weight_kg) if user_weight_kg and user_weight_kg > 0 else 70.0
+        intake_line = (
+            f"今日已记录摄入约 {calories_intake:.0f} kcal；"
+            if calories_intake and calories_intake > 0
+            else "今日尚无已记录摄入数据；"
+        )
         expl = (
-            f"当前 AI 服务暂不可用，已为您生成一份保守的默认运动方案，目标约消耗 {calories_target} kcal，"
+            f"当前 AI 服务暂不可用，已为您生成一份保守的默认运动方案（热量估算按档案体重 {w:.1f} kg）。"
+            f"{intake_line}本方案目标约再消耗 {calories_target} kcal，"
             f"区域为「{destination}」，日期 {start_date} 至 {end_date}。\n\n"
             f"方案共 {len(final_items)} 段、合计约 {total_min} 分钟，以低冲击有氧为主，避免餐后立刻高强度。\n\n"
             "执行建议：每段前轻松步行 3～5 分钟热身，结束后做下肢与腰背拉伸；注意补水与路面安全。"

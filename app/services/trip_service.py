@@ -138,20 +138,24 @@ def _tool_generate_trip_data(
     calories_intake: float,
     user_location: Optional[Dict[str, float]],
     user_id: Optional[int] = None,
+    user_weight_kg: Optional[float] = None,
 ) -> Dict[str, Any]:
-    print(f"[Agent工具] 正在执行【AI生成行程数据】 query='{query}' 已摄入={calories_intake:.0f}kcal")
+    w = float(user_weight_kg) if user_weight_kg and user_weight_kg > 0 else mets_service.DEFAULT_WEIGHT_KG
+    print(f"[Agent工具] 正在执行【AI生成行程数据】 query='{query}' 已摄入={calories_intake:.0f}kcal 体重={w:.1f}kg")
     result = ai_service.generate_trip(
         query=query,
         preferences=preferences,
         calories_intake=calories_intake,
         user_location=user_location,
         user_id=user_id,
+        user_weight_kg=w,
     )
     _enrich_generated_trip_narrative(
         result,
         preferences=preferences,
         calories_intake=calories_intake,
         user_location=user_location,
+        user_weight_kg=w,
     )
     items_count = len(result.get("items", []))
     print(f"[Agent工具] 【AI生成行程数据】完成 生成行程项{items_count}个 标题='{result.get('title')}'")
@@ -287,6 +291,7 @@ def _generate_trip_legacy(db: Session, request: GenerateTripRequest) -> Generate
         calories_intake=total_calories_intake,
         user_location=context["user_location"],
         user_id=request.userId,
+        user_weight_kg=context.get("user_weight"),
     )
     response = _tool_persist_trip(
         db=db,
@@ -339,7 +344,10 @@ def _trip_plan_to_summary(trip_plan: TripPlan, item_count: int = 0) -> TripSumma
 
 
 def _trip_plan_to_data(
-    trip_plan: TripPlan, trip_items: List[TripItem], user_weight: float = 70.0
+    trip_plan: TripPlan,
+    trip_items: List[TripItem],
+    user_weight: float = 70.0,
+    today_intake_kcal: Optional[float] = None,
 ) -> TripData:
     items_data = []
     for item in trip_items:
@@ -387,8 +395,11 @@ def _trip_plan_to_data(
         advice_bullets = [str(b).strip() for b in raw_bullets if str(b).strip()]
     elif trip_items:
         advice_bullets = _derive_trip_advice_bullets_from_db_items(
-            trip_items, trip_plan, user_weight
+            trip_items, trip_plan, user_weight, today_intake_kcal=today_intake_kcal
         )
+
+    raw_expl = trip_plan.ai_explanation or ""
+    clean_expl = _strip_duplicate_execution_blocks_from_explanation(raw_expl)
 
     return TripData(
         tripId=trip_plan.id,
@@ -397,7 +408,7 @@ def _trip_plan_to_data(
         startDate=trip_plan.start_date.strftime("%Y-%m-%d"),
         endDate=trip_plan.end_date.strftime("%Y-%m-%d"),
         items=items_data,
-        aiExplanation=trip_plan.ai_explanation,
+        aiExplanation=clean_expl,
         aiAdviceBullets=advice_bullets,
     )
 
@@ -500,6 +511,7 @@ def _derive_trip_advice_bullets_from_db_items(
     trip_items: List[TripItem],
     trip_plan: TripPlan,
     user_weight: float,
+    today_intake_kcal: Optional[float] = None,
 ) -> List[str]:
     """从已落库节点生成结构化要点（旧数据无 ai_advice_bullets 时兜底）。"""
     if not trip_items:
@@ -508,11 +520,19 @@ def _derive_trip_advice_bullets_from_db_items(
     total_kcal = sum((i.cost or 0.0) for i in trip_items)
     dest = (trip_plan.destination or "当前区域").strip()
     bullets: List[str] = [
-        f"本计划共 {len(trip_items)} 个节点，合计约 {total_min} 分钟，目标消耗约 {round(total_kcal, 1)} kcal（按体重约 {user_weight:.0f} kg 与 METs 估算）。",
+        f"本计划共 {len(trip_items)} 个节点，合计约 {total_min} 分钟，目标消耗约 {round(total_kcal, 1)} kcal（按档案体重 {user_weight:.1f} kg 与 METs 估算）。",
         f"运动区域：{dest}。请按节点顺序热身 → 主体运动 → 放松，避免空腹高强度。",
-        "若某节点已匹配高德 POI，可在详情中点击「步行导航」跳转地图；无坐标时建议到达区域后手动搜索场馆。",
-        "执行中注意补水与心率；雷雨、大风或极端气温请改室内并参考 Plan B。",
     ]
+    if today_intake_kcal is not None and today_intake_kcal > 0:
+        bullets.append(
+            f"参考您今日已记录摄入约 {today_intake_kcal:.0f} kcal，与本计划目标消耗结合安排活动强度。"
+        )
+    bullets.extend(
+        [
+            "若某节点已匹配高德 POI，可在详情中点击「步行导航」跳转地图；无坐标时建议到达区域后手动搜索场馆。",
+            "执行中注意补水与心率；雷雨、大风或极端气温请改室内并参考 Plan B。",
+        ]
+    )
     for idx, it in enumerate(trip_items[:5], start=1):
         pt = (it.place_type or "walking").strip()
         bullets.append(
@@ -522,12 +542,25 @@ def _derive_trip_advice_bullets_from_db_items(
     return bullets[:10]
 
 
+def _strip_duplicate_execution_blocks_from_explanation(text: str) -> str:
+    """去掉与独立字段 aiAdviceBullets 重复的章节，避免前端「执行要点」与「详细说明」重复。"""
+    if not text or not text.strip():
+        return ""
+    out = text
+    for marker in ("【结构化执行要点】", "【执行要点】"):
+        idx = out.find(marker)
+        if idx != -1:
+            out = out[:idx]
+    return out.rstrip()
+
+
 def _derive_trip_advice_bullets_from_trip_dict(
     trip_data: Dict[str, Any],
     *,
     calories_intake: float = 0.0,
     preferences: Optional[Dict[str, Any]] = None,
     user_location: Optional[Dict[str, float]] = None,
+    user_weight_kg: float = 70.0,
 ) -> List[str]:
     """在 AI 生成后、落库前，用确定性规则补全要点列表。"""
     items = trip_data.get("items") or []
@@ -538,11 +571,17 @@ def _derive_trip_advice_bullets_from_trip_dict(
     pref = preferences or {}
     hg = pref.get("healthGoal") or pref.get("health_goal")
     lines: List[str] = [
-        f"标题「{title}」覆盖 {dest}，共 {len(items)} 段运动，总时长约 {total_min} 分钟、目标约 {round(total_kcal, 1)} kcal。",
+        f"标题「{title}」覆盖 {dest}，共 {len(items)} 段运动，总时长约 {total_min} 分钟、目标约 {round(total_kcal, 1)} kcal（热量按档案体重 {user_weight_kg:.1f} kg 估算）。",
     ]
     if calories_intake and calories_intake > 0:
+        delta = total_kcal - calories_intake
         lines.append(
-            f"结合您当日已记录摄入约 {calories_intake:.0f} kcal，本计划侧重增加消耗与活动多样性。"
+            f"今日饮食已记录约 {calories_intake:.0f} kcal；本计划目标再消耗约 {round(total_kcal, 1)} kcal，"
+            f"有助于平衡当日能量（净差约 {delta:+.0f} kcal，仅为参考）。"
+        )
+    else:
+        lines.append(
+            "今日尚无已记录饮食数据；完成本计划可帮助达成目标消耗，建议同步记录饮食以便更精准复盘。"
         )
     if hg:
         lines.append(f"健康目标字段：{hg}，节点强度与类型已朝该方向搭配。")
@@ -560,14 +599,44 @@ def _derive_trip_advice_bullets_from_trip_dict(
     return lines[:12]
 
 
+def _append_authoritative_intake_weight_footer(
+    expl: str,
+    *,
+    calories_intake: float,
+    user_weight_kg: float,
+    plan_total_kcal: float,
+) -> str:
+    """固定档案体重与摄入说明，减少模型编造其它体重/忽略摄入。"""
+    parts: List[str] = []
+    if calories_intake and calories_intake > 0:
+        parts.append(
+            f"关于饮食与运动平衡：系统读取您今日已记录摄入约 {calories_intake:.0f} kcal；"
+            f"本计划各段合计目标消耗约 {plan_total_kcal:.1f} kcal。"
+            "在控制总热量的前提下，适度增加活动量有助于能量平衡；若摄入已较高，可优先完成较低强度段落并关注体感。"
+        )
+    else:
+        parts.append(
+            "关于饮食与运动平衡：当前尚未查询到您今日已记录的饮食热量；建议餐后结合本计划运动，并在 App 内补充饮食记录以便后续复盘与调整强度。"
+        )
+    parts.append(
+        f"【档案依据】热量估算一律以您账号档案体重 {user_weight_kg:.1f} kg 为准；"
+        "若上文出现其它体重数值，请忽略并以本条为准，系统未授权模型自行假设体重。"
+    )
+    sep = "\n\n" if expl.strip() else ""
+    return expl.rstrip() + sep + "\n\n".join(parts)
+
+
 def _enrich_generated_trip_narrative(
     trip_data: Dict[str, Any],
     *,
     preferences: Dict[str, Any],
     calories_intake: float,
     user_location: Optional[Dict[str, float]],
+    user_weight_kg: float,
 ) -> None:
-    """补全 aiAdviceBullets，并在说明过短时拼接要点，贴近 Plan B 信息量。"""
+    """补全 aiAdviceBullets；正文不再重复写入「结构化要点」（由前端单独展示 bullets）。"""
+    w = float(user_weight_kg) if user_weight_kg and user_weight_kg > 0 else mets_service.DEFAULT_WEIGHT_KG
+
     raw = trip_data.get("aiAdviceBullets")
     if raw is None and trip_data.get("ai_advice_bullets") is not None:
         raw = trip_data.get("ai_advice_bullets")
@@ -579,22 +648,26 @@ def _enrich_generated_trip_narrative(
             calories_intake=calories_intake,
             preferences=preferences,
             user_location=user_location,
+            user_weight_kg=w,
         )
     trip_data.pop("ai_advice_bullets", None)
 
     bullets = trip_data.get("aiAdviceBullets") or []
-    expl = (trip_data.get("aiExplanation") or "").strip()
-    if len(expl) < 200:
-        numbered = "\n".join(f"{i + 1}. {b}" for i, b in enumerate(bullets[:8]))
-        trip_data["aiExplanation"] = (
-            (expl + "\n\n") if expl else ""
-        ) + "【结构化执行要点】\n" + numbered
-    elif bullets:
-        # 长文已有，仍附加短目录便于扫读
-        if "【结构化执行要点】" not in expl:
-            trip_data["aiExplanation"] = expl + "\n\n【结构化执行要点】\n" + "\n".join(
-                f"· {b}" for b in bullets[:8]
-            )
+    expl = _strip_duplicate_execution_blocks_from_explanation(
+        (trip_data.get("aiExplanation") or "").strip()
+    )
+
+    items = trip_data.get("items") or []
+    plan_total_kcal = sum(float(it.get("cost") or 0) for it in items if isinstance(it, dict))
+
+    expl = _append_authoritative_intake_weight_footer(
+        expl,
+        calories_intake=calories_intake,
+        user_weight_kg=w,
+        plan_total_kcal=plan_total_kcal,
+    )
+
+    trip_data["aiExplanation"] = expl
 
 
 def _dominant_place_type_from_items(items: List[Dict[str, Any]]) -> str:
@@ -904,7 +977,10 @@ def get_trip_detail(db: Session, trip_id: int) -> TripDetailResponse:
 
         trip_items = trip_item_crud.get_trip_items_by_trip_id(db, trip_id)
 
-        trip_data = _trip_plan_to_data(trip_plan, trip_items, user_weight)
+        today_intake = _tool_get_today_intake(db, trip_plan.user_id)
+        trip_data = _trip_plan_to_data(
+            trip_plan, trip_items, user_weight, today_intake_kcal=today_intake
+        )
 
         return TripDetailResponse(code=200, message="获取成功", data=trip_data)
 
