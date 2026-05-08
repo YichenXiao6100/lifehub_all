@@ -63,7 +63,7 @@ class FoodAIService():
                         base_url='https://ark.cn-beijing.volces.com/api/v3',
                         api_key=ark_api_key,
                     )
-                    print("✓ 火山引擎豆包AI初始化成功")
+                    print("OK: 火山引擎豆包AI初始化成功")
                 except Exception as e:
                     print(f"警告: 火山引擎豆包AI初始化失败: {e}")
             else:
@@ -71,6 +71,48 @@ class FoodAIService():
 
         # 不初始化地理编码器（菜品分析不需要）
         self.geocoder = None
+
+    def _call_ark_text(self, content: list[dict]) -> str:
+        """调用当前 Ark SDK 并返回文本结果，兼容 responses 与 chat.completions 两种接口。"""
+        if hasattr(self.ark_client, "responses") and self.ark_client.responses is not None:
+            response = self.ark_client.responses.create(
+                model="doubao-seed-1-6-251015",
+                input=[{"role": "user", "content": content}],
+            )
+            if hasattr(response, "output") and response.output:
+                for item in response.output:
+                    item_content = getattr(item, "content", None)
+                    if isinstance(item_content, str):
+                        return item_content
+                    if isinstance(item_content, list):
+                        for sub_item in item_content:
+                            text = getattr(sub_item, "text", None)
+                            if text:
+                                return text
+            raise Exception("无法从豆包响应中提取内容")
+
+        messages_content = []
+        for item in content:
+            item_type = item.get("type")
+            if item_type == "input_text":
+                messages_content.append({"type": "text", "text": item.get("text", "")})
+            elif item_type == "input_image":
+                messages_content.append({
+                    "type": "image_url",
+                    "image_url": {"url": item.get("image_url", "")},
+                })
+
+        response = self.ark_client.chat.completions.create(
+            model="doubao-seed-1-6-251015",
+            messages=[{"role": "user", "content": messages_content}],
+        )
+        choices = getattr(response, "choices", None) or []
+        if choices:
+            message = getattr(choices[0], "message", None)
+            content_text = getattr(message, "content", None)
+            if content_text:
+                return content_text
+        raise Exception("无法从豆包响应中提取内容")
 
 
     def analyze_food_nutrition(self, food_name: str, user_id: Optional[int] = None) -> dict:
@@ -137,41 +179,12 @@ class FoodAIService():
 
         start_time = time.time()
         try:
-            response = self.ark_client.responses.create(
-                model="doubao-seed-1-6-251015",
-                input=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "input_text",
-                                "text": prompt
-                            }
-                        ]
-                    }
-                ]
-            )
-
-            # 解析响应 - 从output列表项的content[0].text获取内容
-            content = None
-
-            if hasattr(response, 'output') and response.output:
-                output = response.output
-                # 如果output是列表，从列表项的content[0].text获取
-                if isinstance(output, list) and len(output) > 0:
-                    for item in output:
-                        if hasattr(item, 'content') and item.content:
-                            item_content = item.content
-                            # 如果content是列表，从第一个元素的text字段获取
-                            if isinstance(item_content, list) and len(item_content) > 0:
-                                sub_item = item_content[0]
-                                if hasattr(sub_item, 'text') and sub_item.text:
-                                    content = sub_item.text
-                                    break
-                            # 如果content是字符串，直接使用
-                            elif isinstance(item_content, str):
-                                content = item_content
-                                break
+            content = self._call_ark_text([
+                {
+                    "type": "input_text",
+                    "text": prompt
+                }
+            ])
 
             latency_ms = int((time.time() - start_time) * 1000)
             if content:
@@ -548,41 +561,16 @@ class FoodAIService():
 示例：
 ["宫保鸡丁", "麻婆豆腐", "鱼香肉丝"]"""
 
-            response = self.ark_client.responses.create(
-                model="doubao-seed-1-6-251015",
-                input=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "input_image",
-                                "image_url": image_data_uri  # 使用base64 data URI
-                            },
-                            {
-                                "type": "input_text",
-                                "text": prompt
-                            }
-                        ]
-                    }
-                ]
-            )
-
-            # 解析响应 - 从output列表项的content[0].text获取内容
-            content = None
-
-            if hasattr(response, 'output') and response.output:
-                output = response.output
-                # 如果output是列表，从列表项的content[0].text获取
-                if isinstance(output, list) and len(output) > 0:
-                    for item in output:
-                        if hasattr(item, 'content') and item.content:
-                            item_content = item.content
-                            # 如果content是列表，从第一个元素的text字段获取
-                            if isinstance(item_content, list) and len(item_content) > 0:
-                                sub_item = item_content[0]
-                                if hasattr(sub_item, 'text') and sub_item.text:
-                                    content = sub_item.text
-                                    break
+            content = self._call_ark_text([
+                {
+                    "type": "input_image",
+                    "image_url": image_data_uri
+                },
+                {
+                    "type": "input_text",
+                    "text": prompt
+                }
+            ])
 
             _recog_latency = int((time.time() - _recog_start) * 1000)
             if content:
@@ -712,38 +700,16 @@ class FoodAIService():
 
 请分析图片："""
 
-            response = self.ark_client.responses.create(
-                model="doubao-seed-1-6-251015",
-                input=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "input_image",
-                                "image_url": image_data_uri
-                            },
-                            {
-                                "type": "input_text",
-                                "text": prompt
-                            }
-                        ]
-                    }
-                ]
-            )
-
-            # 解析响应
-            content = None
-            if hasattr(response, 'output') and response.output:
-                output = response.output
-                if isinstance(output, list) and len(output) > 0:
-                    for item in output:
-                        if hasattr(item, 'content') and item.content:
-                            item_content = item.content
-                            if isinstance(item_content, list) and len(item_content) > 0:
-                                sub_item = item_content[0]
-                                if hasattr(sub_item, 'text') and sub_item.text:
-                                    content = sub_item.text
-                                    break
+            content = self._call_ark_text([
+                {
+                    "type": "input_image",
+                    "image_url": image_data_uri
+                },
+                {
+                    "type": "input_text",
+                    "text": prompt
+                }
+            ])
 
             if content:
                 result = self._parse_before_meal_features(content)
@@ -997,50 +963,28 @@ class FoodAIService():
 
 请分析图片："""
 
-            response = self.ark_client.responses.create(
-                model="doubao-seed-1-6-251015",
-                input=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "input_text",
-                                "text": "这是餐前的食物图片："
-                            },
-                            {
-                                "type": "input_image",
-                                "image_url": before_data_uri
-                            },
-                            {
-                                "type": "input_text",
-                                "text": "这是餐后的食物图片："
-                            },
-                            {
-                                "type": "input_image",
-                                "image_url": after_data_uri
-                            },
-                            {
-                                "type": "input_text",
-                                "text": prompt
-                            }
-                        ]
-                    }
-                ]
-            )
-
-            # 解析响应
-            content = None
-            if hasattr(response, 'output') and response.output:
-                output = response.output
-                if isinstance(output, list) and len(output) > 0:
-                    for item in output:
-                        if hasattr(item, 'content') and item.content:
-                            item_content = item.content
-                            if isinstance(item_content, list) and len(item_content) > 0:
-                                sub_item = item_content[0]
-                                if hasattr(sub_item, 'text') and sub_item.text:
-                                    content = sub_item.text
-                                    break
+            content = self._call_ark_text([
+                {
+                    "type": "input_text",
+                    "text": "这是餐前的食物图片："
+                },
+                {
+                    "type": "input_image",
+                    "image_url": before_data_uri
+                },
+                {
+                    "type": "input_text",
+                    "text": "这是餐后的食物图片："
+                },
+                {
+                    "type": "input_image",
+                    "image_url": after_data_uri
+                },
+                {
+                    "type": "input_text",
+                    "text": prompt
+                }
+            ])
 
             if content:
                 result = self._parse_comparison_result(content)
