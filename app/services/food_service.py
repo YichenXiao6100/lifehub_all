@@ -9,7 +9,7 @@ import json
 import os
 import uuid
 from datetime import date, datetime
-from typing import Optional
+from typing import Optional, List, Dict, Any
 
 from fastapi import HTTPException, UploadFile
 from sqlalchemy.orm import Session
@@ -169,7 +169,7 @@ def get_food_recommendations(
 
 
 async def upload_before_meal_image(
-    db: Session, image: UploadFile, user_id: int
+    db: Session, image: UploadFile, user_id: int, meal_style: str = "normal"
 ) -> BeforeMealUploadResponse:
     try:
         if not image.content_type or not image.content_type.startswith("image/"):
@@ -199,6 +199,14 @@ async def upload_before_meal_image(
         relative_path = f"/uploads/meal/{unique_filename}"
         image_base64 = base64.b64encode(image_bytes).decode("utf-8")
 
+        style_coefficients = {
+            "light": 0.9,   # 少油少盐
+            "normal": 1.0,  # 正常
+            "heavy": 1.2,   # 重油重盐
+        }
+        normalized_style = (meal_style or "normal").strip().lower()
+        style_coef = style_coefficients.get(normalized_style, 1.0)
+
         try:
             before_features = ai_service.extract_before_meal_features(image_base64, user_id=user_id)
         except Exception as ai_error:
@@ -211,15 +219,25 @@ async def upload_before_meal_image(
                 "total_estimated_carbs": 0,
             }
 
+        base_calories = float(before_features.get("total_estimated_calories", 0) or 0)
+        adjusted_calories = round(base_calories * style_coef, 2)
+        before_features["calorie_adjustment"] = {
+            "meal_style": normalized_style,
+            "coefficient": style_coef,
+            "calories_before_adjustment": round(base_calories, 2),
+            "calories_after_adjustment": adjusted_calories,
+        }
+        before_features["total_estimated_calories"] = adjusted_calories
+
         meal_comparison = MealComparison(
             user_id=user_id,
             before_image_url=relative_path,
             before_features=json.dumps(before_features, ensure_ascii=False),
-            original_calories=before_features.get("total_estimated_calories", 0),
+            original_calories=adjusted_calories,
             original_protein=before_features.get("total_estimated_protein", 0),
             original_fat=before_features.get("total_estimated_fat", 0),
             original_carbs=before_features.get("total_estimated_carbs", 0),
-            status="pending_after",
+            status="pending_confirm",
         )
         meal_comparison = meal_comparison_crud.create_meal_comparison(
             db, meal_comparison
@@ -227,12 +245,12 @@ async def upload_before_meal_image(
 
         return BeforeMealUploadResponse(
             code=200,
-            message="餐前图片上传成功",
+            message="餐前图片识别成功，请确认份量",
             data={
                 "comparison_id": meal_comparison.id,
                 "before_image_url": relative_path,
                 "before_features": before_features,
-                "status": "pending_after",
+                "status": "pending_confirm",
             },
         )
 
@@ -241,6 +259,173 @@ async def upload_before_meal_image(
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"餐前图片上传失败: {str(e)}")
+
+
+def _recalculate_dishes_by_weights(
+    original_dishes: List[Dict[str, Any]],
+    edited_weights: Dict[str, float],
+) -> List[Dict[str, Any]]:
+    """
+    根据用户确认的份量重算每道菜营养值。
+    优先使用RAG每100g营养数据，失败时按原估算值做比例缩放兜底。
+    """
+    recalculated_dishes: List[Dict[str, Any]] = []
+    rag_service = None
+    try:
+        from app.services.nutrition_rag_service import get_nutrition_rag_service
+
+        rag_service = get_nutrition_rag_service()
+    except Exception as e:
+        print(f"餐前确认份量：RAG服务不可用，使用比例缩放兜底: {str(e)}")
+
+    for dish in original_dishes:
+        if not isinstance(dish, dict):
+            continue
+
+        name = str(dish.get("name", "")).strip()
+        if not name:
+            continue
+
+        old_weight = float(dish.get("estimated_weight", 100) or 100)
+        new_weight = float(edited_weights.get(name, old_weight) or old_weight)
+        old_weight = max(old_weight, 1.0)
+        new_weight = max(new_weight, 1.0)
+
+        new_dish = dict(dish)
+        new_dish["estimated_weight"] = round(new_weight, 2)
+        recalculated = False
+
+        if rag_service:
+            try:
+                _, citations = rag_service.get_nutrition_with_citations(name, top_k=1)
+                if citations:
+                    best = citations[0]
+                    distance = float(best.get("distance", float("inf")))
+                    if distance <= 1.2:
+                        factor = new_weight / 100.0
+                        for key in ("calories", "protein", "fat", "carbs"):
+                            per_100g = best.get(key)
+                            if isinstance(per_100g, (int, float)):
+                                new_dish[f"estimated_{key}"] = round(float(per_100g) * factor, 2)
+                        new_dish["nutrition_source"] = "rag_per_100g"
+                        new_dish["nutrition_reference"] = {
+                            "entry": best.get("entry"),
+                            "source": best.get("source"),
+                            "distance": distance,
+                        }
+                        recalculated = True
+            except Exception as e:
+                print(f"餐前确认份量：RAG重算失败，dish={name}: {str(e)}")
+
+        if not recalculated:
+            scale = new_weight / old_weight
+            new_dish["estimated_calories"] = round(float(dish.get("estimated_calories", 0) or 0) * scale, 2)
+            new_dish["estimated_protein"] = round(float(dish.get("estimated_protein", 0) or 0) * scale, 2)
+            new_dish["estimated_fat"] = round(float(dish.get("estimated_fat", 0) or 0) * scale, 2)
+            new_dish["estimated_carbs"] = round(float(dish.get("estimated_carbs", 0) or 0) * scale, 2)
+            new_dish["nutrition_source"] = dish.get("nutrition_source", "scaled_from_ai_estimate")
+
+        recalculated_dishes.append(new_dish)
+
+    return recalculated_dishes
+
+
+async def confirm_before_meal_portions(
+    db: Session,
+    comparison_id: int,
+    user_id: int,
+    dishes: List[Dict[str, Any]],
+    meal_style: str = "normal",
+) -> BeforeMealUploadResponse:
+    """用户确认餐前菜品份量后，重算并更新餐前营养值。"""
+    try:
+        comparison = meal_comparison_crud.get_meal_comparison_by_id(db, comparison_id)
+        if not comparison:
+            raise HTTPException(status_code=404, detail=f"对比记录不存在，comparison_id: {comparison_id}")
+        if comparison.user_id != user_id:
+            raise HTTPException(status_code=403, detail="无权操作该对比记录")
+        if comparison.status == "completed":
+            raise HTTPException(status_code=400, detail="该对比记录已完成，无法再次确认餐前份量")
+
+        before_features = {}
+        if comparison.before_features:
+            try:
+                before_features = json.loads(comparison.before_features)
+            except json.JSONDecodeError:
+                before_features = {}
+
+        original_dishes = before_features.get("dishes", [])
+        if not isinstance(original_dishes, list) or not original_dishes:
+            raise HTTPException(status_code=400, detail="当前记录缺少可确认的菜品信息")
+
+        edited_weights: Dict[str, float] = {}
+        for item in dishes:
+            name = str(item.get("name", "")).strip()
+            weight = item.get("estimated_weight")
+            if not name:
+                continue
+            try:
+                weight_value = max(float(weight), 1.0)
+            except (TypeError, ValueError):
+                continue
+            edited_weights[name] = weight_value
+
+        if not edited_weights:
+            raise HTTPException(status_code=400, detail="请至少提交一个有效的菜品份量")
+
+        recalculated_dishes = _recalculate_dishes_by_weights(original_dishes, edited_weights)
+
+        total_calories = round(sum(float(d.get("estimated_calories", 0) or 0) for d in recalculated_dishes), 2)
+        total_protein = round(sum(float(d.get("estimated_protein", 0) or 0) for d in recalculated_dishes), 2)
+        total_fat = round(sum(float(d.get("estimated_fat", 0) or 0) for d in recalculated_dishes), 2)
+        total_carbs = round(sum(float(d.get("estimated_carbs", 0) or 0) for d in recalculated_dishes), 2)
+
+        style_coefficients = {
+            "light": 0.9,
+            "normal": 1.0,
+            "heavy": 1.2,
+        }
+        normalized_style = (meal_style or "normal").strip().lower()
+        style_coef = style_coefficients.get(normalized_style, 1.0)
+        adjusted_calories = round(total_calories * style_coef, 2)
+
+        updated_before_features = dict(before_features)
+        updated_before_features["dishes"] = recalculated_dishes
+        updated_before_features["total_estimated_calories"] = adjusted_calories
+        updated_before_features["total_estimated_protein"] = total_protein
+        updated_before_features["total_estimated_fat"] = total_fat
+        updated_before_features["total_estimated_carbs"] = total_carbs
+        updated_before_features["calorie_adjustment"] = {
+            "meal_style": normalized_style,
+            "coefficient": style_coef,
+            "calories_before_adjustment": total_calories,
+            "calories_after_adjustment": adjusted_calories,
+        }
+        updated_before_features["portion_confirmation"] = "user_confirmed"
+
+        comparison.before_features = json.dumps(updated_before_features, ensure_ascii=False)
+        comparison.original_calories = adjusted_calories
+        comparison.original_protein = total_protein
+        comparison.original_fat = total_fat
+        comparison.original_carbs = total_carbs
+        comparison.status = "pending_after"
+        updated = meal_comparison_crud.save_comparison(db, comparison)
+
+        return BeforeMealUploadResponse(
+            code=200,
+            message="份量确认成功，已更新餐前热量",
+            data={
+                "comparison_id": updated.id,
+                "before_image_url": updated.before_image_url,
+                "before_features": updated_before_features,
+                "status": updated.status,
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"确认餐前份量失败: {str(e)}")
 
 
 async def upload_after_meal_image(

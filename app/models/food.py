@@ -42,6 +42,9 @@ class FoodData(BaseModel):
     fat: float = Field(..., description="脂肪（克）")
     carbs: float = Field(..., description="碳水化合物（克）")
     recommendation: str = Field(..., description="AI推荐理由")
+    citations: list[dict] = Field(default=[], description="营养RAG引用来源列表")
+    recipe_citations: list[dict] = Field(default=[], description="菜谱图谱RAG引用来源列表")
+    fusion_strategy: str | None = Field(default=None, description="营养数值融合策略（rag_primary_llm_enhance/llm_fallback）")
     # Phase 7: 过敏原推理字段
     allergens: list[str] = Field(default=[], description="AI推理的过敏原代码列表（如peanut, egg等）")
     allergen_reasoning: str = Field(default="", description="过敏原推理说明")
@@ -57,6 +60,13 @@ class FoodData(BaseModel):
                 "fat": 8.2,
                 "carbs": 6.3,
                 "recommendation": "这道菜营养均衡，蛋白质含量较高，适合减脂期食用。建议控制油量，搭配粗粮主食。",
+                "citations": [
+                    {"source": "中国食物成分表", "entry": "番茄炒蛋", "calories": 86.0, "distance": 0.3}
+                ],
+                "recipe_citations": [
+                    {"source": "菜谱知识图谱", "entry": "番茄炒蛋", "allergen_codes": ["egg"], "distance": 0.4}
+                ],
+                "fusion_strategy": "rag_primary_llm_enhance",
                 "allergens": ["egg"],
                 "allergen_reasoning": "番茄炒蛋的主要食材是鸡蛋，属于蛋类过敏原。",
                 "cooking_method_comparisons": [
@@ -100,6 +110,8 @@ class DishData(BaseModel):
     protein: float = Field(..., description="蛋白质（克）")
     fat: float = Field(..., description="脂肪（克）")
     carbs: float = Field(..., description="碳水化合物（克）")
+    citations: list[dict] | None = Field(default=None, description="营养知识引用来源列表")
+    recipe_citations: list[dict] | None = Field(default=None, description="菜谱知识图谱引用来源列表")
     isRecommended: bool = Field(..., description="是否推荐")
     reason: str = Field(..., description="推荐理由")
 
@@ -111,6 +123,12 @@ class DishData(BaseModel):
                 "protein": 28.0,
                 "fat": 18.0,
                 "carbs": 15.0,
+                "citations": [
+                    {"source": "中国食物成分表", "entry": "宫保鸡丁", "calories": 280.0, "distance": 0.42}
+                ],
+                "recipe_citations": [
+                    {"source": "菜谱知识图谱", "entry": "宫保鸡丁", "allergen_codes": ["peanut", "soy"], "distance": 0.51}
+                ],
                 "isRecommended": True,
                 "reason": "蛋白质丰富，适合您的减脂目标"
             }

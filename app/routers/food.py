@@ -23,7 +23,11 @@ from app.models.food import (
     AllergenCategoriesResponse,
     RecommendationResponse,
 )
-from app.models.meal_comparison import BeforeMealUploadResponse, AfterMealUploadResponse
+from app.models.meal_comparison import (
+    BeforeMealUploadResponse,
+    AfterMealUploadResponse,
+    BeforeMealConfirmRequest,
+)
 from app.services import food_service,meal_comparison_service
 from app.services import diet_record_service
 from app.database import get_db
@@ -245,6 +249,7 @@ ensure_upload_dir = food_service.ensure_upload_dir
 async def upload_before_meal_image(
     image: UploadFile = File(..., description="餐前食物图片"),
     user_id: int = Form(..., description="用户ID"),
+    meal_style: str = Form("normal", description="口味系数：light(少油少盐)/normal(正常)/heavy(重油重盐)"),
     db: Session = Depends(get_db),
     current_user: int = Depends(get_current_user)
 ):
@@ -265,7 +270,30 @@ async def upload_before_meal_image(
     - before_features: AI识别的菜品特征（菜品列表、估算热量等）
     - status: 记录状态（pending_after表示等待餐后图片上传）
     """
-    return await food_service.upload_before_meal_image(db, image, current_user.id)
+    return await food_service.upload_before_meal_image(db, image, current_user.id, meal_style=meal_style)
+
+
+@router.post("/meal/before/{comparison_id}/confirm", response_model=BeforeMealUploadResponse)
+async def confirm_before_meal_portions(
+    comparison_id: int,
+    request: BeforeMealConfirmRequest,
+    db: Session = Depends(get_db),
+    current_user: int = Depends(get_current_user),
+):
+    """
+    确认并更新餐前识别份量。
+
+    用户可在AI识别后手动修改每道菜份量（克），
+    服务端会按“重量 × 每100g营养值（RAG优先，失败兜底比例缩放）”重算餐前营养数据。
+    """
+    dish_payload = [{"name": d.name, "estimated_weight": d.estimated_weight} for d in request.dishes]
+    return await food_service.confirm_before_meal_portions(
+        db=db,
+        comparison_id=comparison_id,
+        user_id=current_user.id,
+        dishes=dish_payload,
+        meal_style=request.meal_style,
+    )
 
 
 # ==================== Phase 12: 餐后图片上传与对比计算 ====================

@@ -75,10 +75,10 @@ class FoodAIService():
 
     def analyze_food_nutrition(self, food_name: str, user_id: Optional[int] = None) -> dict:
         """
-        分析菜品营养成分（使用豆包AI + RAG检索增强）
+        分析菜品营养成分（RAG主值 + LLM补充）
 
-        Phase 38增强：先通过RAG检索《中国食物成分表》获取参考数据，
-        将检索结果作为上下文注入LLM Prompt，减少幻觉，提升准确性。
+        先通过营养库RAG获取每100g营养主值，再调用LLM补充推荐/过敏原等解释字段。
+        当RAG无命中时，自动回退到LLM估算数值。
 
         Args:
             food_name: 菜品名称
@@ -93,21 +93,43 @@ class FoodAIService():
         if not self.ark_client:
             raise ValueError("豆包AI未初始化，请检查ARK_API_KEY环境变量")
 
-        # Phase 38: RAG检索营养知识上下文
-        rag_context = ""
+        nutrition_context = ""
+        citations = []
         try:
             from app.services.nutrition_rag_service import get_nutrition_rag_service
             rag_service = get_nutrition_rag_service()
-            rag_context = rag_service.get_nutrition_context(food_name, top_k=3)
-            if rag_context:
+            nutrition_context, citations = rag_service.get_nutrition_with_citations(food_name, top_k=3)
+            if nutrition_context:
                 print(f"使用了rag: 检索到营养知识上下文 ({food_name})")
             else:
                 print(f"没有使用rag: 知识库未找到相关内容，回退普通LLM分析 ({food_name})")
         except Exception as e:
             print(f"没有使用rag: 检索失败，回退普通LLM分析: {e}")
-            rag_context = ""
+            nutrition_context = ""
+            citations = []
 
-        return self._analyze_food_nutrition_with_ark(food_name, rag_context=rag_context, user_id=user_id)
+        recipe_context = ""
+        recipe_citations = []
+        try:
+            from app.services.recipe_graph_service import get_recipe_graph_service
+            recipe_service = get_recipe_graph_service()
+            recipe_context, recipe_citations = recipe_service.get_recipe_with_citations(food_name, top_k=2)
+        except Exception as e:
+            logger.warning("菜谱图谱检索失败，跳过recipe citations: %s", e)
+            recipe_context = ""
+            recipe_citations = []
+
+        llm_context = "\n\n".join([ctx for ctx in [nutrition_context, recipe_context] if ctx])
+        llm_result = self._analyze_food_nutrition_with_ark(
+            food_name,
+            rag_context=llm_context,
+            user_id=user_id,
+        )
+        merged_result = self._apply_rag_primary_nutrition(llm_result, citations)
+        merged_result["citations"] = citations
+        merged_result["recipe_citations"] = recipe_citations
+        self._merge_allergens_from_recipe(merged_result, recipe_citations)
+        return merged_result
 
     def _analyze_food_nutrition_with_ark(self, food_name: str, rag_context: str = "", user_id: Optional[int] = None) -> dict:
         """使用豆包AI分析菜品营养（Phase 38: 支持RAG上下文注入）"""
@@ -248,6 +270,63 @@ class FoodAIService():
 
         return prompt
 
+    def _apply_rag_primary_nutrition(self, llm_result: dict, citations: List[dict]) -> dict:
+        """
+        RAG主值策略：
+        - 命中高置信RAG时，数值字段以RAG为主（LLM保留解释字段）；
+        - 无可靠RAG时，回退LLM数值。
+        """
+        valid = [c for c in citations if isinstance(c, dict)]
+        if not valid:
+            llm_result["fusion_strategy"] = "llm_fallback"
+            return llm_result
+
+        def _distance(item: dict) -> float:
+            d = item.get("distance")
+            return float(d) if isinstance(d, (int, float)) else float("inf")
+
+        best = min(valid, key=_distance)
+        best_distance = _distance(best)
+        if best_distance > 1.2:
+            llm_result["fusion_strategy"] = "llm_fallback"
+            llm_result["fusion_reference"] = {
+                "entry": best.get("entry"),
+                "source": best.get("source"),
+                "distance": best.get("distance"),
+            }
+            return llm_result
+
+        for field in ("calories", "protein", "fat", "carbs"):
+            rag_v = best.get(field)
+            if isinstance(rag_v, (int, float)):
+                llm_result[field] = round(float(rag_v), 2)
+
+        llm_result["fusion_strategy"] = "rag_primary_llm_enhance"
+        llm_result["fusion_reference"] = {
+            "entry": best.get("entry"),
+            "source": best.get("source"),
+            "distance": best.get("distance"),
+        }
+        return llm_result
+
+    def _merge_allergens_from_recipe(self, result: dict, recipe_citations: List[dict]) -> None:
+        """用菜谱图谱结果补充LLM过敏原（不覆盖已有高置信输出）。"""
+        if not recipe_citations:
+            return
+        existing = result.get("allergens") or []
+        existing_set = {
+            str(x).strip().lower()
+            for x in existing
+            if isinstance(x, str) and str(x).strip()
+        }
+        for item in recipe_citations:
+            if not isinstance(item, dict):
+                continue
+            for code in item.get("allergen_codes", []):
+                if isinstance(code, str) and code.strip():
+                    existing_set.add(code.strip().lower())
+        result["allergens"] = sorted(existing_set)
+
     def _parse_nutrition_response(self, content: str, food_name: str) -> dict:
         """
         解析AI返回的营养数据（含过敏原推理）
@@ -363,6 +442,8 @@ class FoodAIService():
                         "protein": nutrition_data["protein"],
                         "fat": nutrition_data["fat"],
                         "carbs": nutrition_data["carbs"],
+                        "citations": nutrition_data.get("citations", []),
+                        "recipe_citations": nutrition_data.get("recipe_citations", []),
                         "isRecommended": is_recommended,
                         "reason": reason
                     }
@@ -375,6 +456,8 @@ class FoodAIService():
                         "protein": 0.0,
                         "fat": 0.0,
                         "carbs": 0.0,
+                        "citations": [],
+                        "recipe_citations": [],
                         "isRecommended": False,
                         "reason": f"分析失败: {str(e)}"
                     }
@@ -401,6 +484,8 @@ class FoodAIService():
                             "protein": 0.0,
                             "fat": 0.0,
                             "carbs": 0.0,
+                            "citations": [],
+                            "recipe_citations": [],
                             "isRecommended": False,
                             "reason": f"处理失败: {str(e)}"
                         }
@@ -662,6 +747,8 @@ class FoodAIService():
 
             if content:
                 result = self._parse_before_meal_features(content)
+                # 基于“估算克重 + 营养库每100g”重算餐前营养，提升总热量稳定性
+                result = self._recalculate_before_meal_nutrition_from_rag(result)
                 # Phase 56: 记录成功的AI调用
                 _bf_latency = int((time.time() - _bf_start) * 1000)
                 _log_ai_call(
@@ -750,6 +837,75 @@ class FoodAIService():
                 "total_estimated_fat": 0,
                 "total_estimated_carbs": 0
             }
+
+    def _recalculate_before_meal_nutrition_from_rag(self, result: dict) -> dict:
+        """
+        用“菜品估算克重 × 营养库每100g”重算每道菜营养值。
+        未命中RAG时保留LLM原始估算。
+        """
+        dishes = result.get("dishes", [])
+        if not isinstance(dishes, list) or not dishes:
+            return result
+
+        try:
+            from app.services.nutrition_rag_service import get_nutrition_rag_service
+            rag_service = get_nutrition_rag_service()
+        except Exception as e:
+            logger.warning("餐前RAG服务初始化失败，保留LLM估算: %s", e)
+            return result
+
+        total_cal = 0.0
+        total_protein = 0.0
+        total_fat = 0.0
+        total_carbs = 0.0
+
+        for dish in dishes:
+            if not isinstance(dish, dict):
+                continue
+
+            name = str(dish.get("name", "")).strip()
+            weight = dish.get("estimated_weight", 100)
+            try:
+                weight = max(float(weight), 1.0)
+            except (TypeError, ValueError):
+                weight = 100.0
+
+            recalculated = False
+            try:
+                _, citations = rag_service.get_nutrition_with_citations(name, top_k=1)
+                if citations:
+                    best = citations[0]
+                    distance = float(best.get("distance", float("inf")))
+                    if distance <= 1.2:
+                        factor = weight / 100.0
+                        for key in ("calories", "protein", "fat", "carbs"):
+                            per_100g = best.get(key)
+                            if isinstance(per_100g, (int, float)):
+                                dish[f"estimated_{key}"] = round(float(per_100g) * factor, 2)
+                        dish["nutrition_source"] = "rag_per_100g"
+                        dish["nutrition_reference"] = {
+                            "entry": best.get("entry"),
+                            "source": best.get("source"),
+                            "distance": distance,
+                        }
+                        recalculated = True
+            except Exception as e:
+                logger.warning("餐前RAG重算失败，dish=%s: %s", name, e)
+
+            if not recalculated:
+                dish["nutrition_source"] = dish.get("nutrition_source", "llm_estimate")
+
+            total_cal += float(dish.get("estimated_calories", 0) or 0)
+            total_protein += float(dish.get("estimated_protein", 0) or 0)
+            total_fat += float(dish.get("estimated_fat", 0) or 0)
+            total_carbs += float(dish.get("estimated_carbs", 0) or 0)
+
+        result["total_estimated_calories"] = round(total_cal, 2)
+        result["total_estimated_protein"] = round(total_protein, 2)
+        result["total_estimated_fat"] = round(total_fat, 2)
+        result["total_estimated_carbs"] = round(total_carbs, 2)
+        result["calorie_estimation_strategy"] = "weight_x_rag_per_100g_with_llm_fallback"
+        return result
 
     def compare_before_after_meal(
         self,

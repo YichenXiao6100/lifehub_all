@@ -74,7 +74,42 @@ def init_db():
     
     # 创建所有表
     Base.metadata.create_all(bind=engine)
+    _ensure_legacy_columns()
     print("✅ 数据库表创建成功！")
+
+
+def _ensure_legacy_columns():
+    """
+    为历史数据库自动补齐缺失列（幂等）。
+    说明：create_all 不会为已有表追加新列，所以这里做轻量补列。
+    """
+    statements = [
+        # user 表
+        "ALTER TABLE `user` ADD COLUMN `weight` FLOAT DEFAULT NULL COMMENT '体重（kg）'",
+        "ALTER TABLE `user` ADD COLUMN `height` FLOAT DEFAULT NULL COMMENT '身高（cm）'",
+        "ALTER TABLE `user` ADD COLUMN `age` INT DEFAULT NULL COMMENT '年龄'",
+        "ALTER TABLE `user` ADD COLUMN `gender` VARCHAR(10) DEFAULT NULL COMMENT '性别: male/female/other'",
+        "ALTER TABLE `user` ADD COLUMN `avatar_url` VARCHAR(500) DEFAULT NULL COMMENT '头像URL/路径'",
+        # trip_plan 表
+        "ALTER TABLE `trip_plan` ADD COLUMN `route_cache` JSON NULL COMMENT '已生成路线缓存（JSON）'",
+        "ALTER TABLE `trip_plan` ADD COLUMN `route_cache_updated_at` TIMESTAMP NULL COMMENT '路线缓存更新时间'",
+        "ALTER TABLE `trip_plan` ADD COLUMN `ai_explanation` TEXT NULL COMMENT 'AI生成解释说明（长文，向用户解释依据与执行建议）'",
+        "ALTER TABLE `trip_plan` ADD COLUMN `ai_advice_bullets` JSON NULL COMMENT 'AI结构化建议要点，JSON 字符串数组'",
+    ]
+
+    applied = []
+    with engine.begin() as conn:
+        for sql in statements:
+            try:
+                conn.execute(text(sql))
+                col_name = sql.split("`")[3]
+                applied.append(col_name)
+            except Exception:
+                # 字段已存在时会抛错，这里按幂等处理直接忽略
+                continue
+
+    if applied:
+        print(f"✅ 自动补齐数据库字段: {', '.join(applied)}")
 
 
 def check_db_connection():

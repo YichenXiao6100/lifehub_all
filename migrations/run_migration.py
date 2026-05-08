@@ -1,5 +1,5 @@
 """
-执行Phase 4数据库迁移脚本
+执行数据库迁移脚本（补齐历史库缺失列）
 """
 import os
 import sys
@@ -30,47 +30,37 @@ def run_migration():
         conn = pymysql.connect(**db_config)
         cursor = conn.cursor()
         
-        # 检查字段是否已存在
-        cursor.execute("""
-            SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS 
-            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'user' 
-            AND COLUMN_NAME IN ('weight', 'height', 'age', 'gender')
-        """, (db_config['database'],))
-        
-        existing_columns = [row[0] for row in cursor.fetchall()]
-        print(f"已存在的字段: {existing_columns}")
-        
-        # 添加缺失的字段
         migrations = [
-            ("weight", "ALTER TABLE `user` ADD COLUMN `weight` FLOAT DEFAULT NULL COMMENT '体重（kg）' AFTER `daily_budget`"),
-            ("height", "ALTER TABLE `user` ADD COLUMN `height` FLOAT DEFAULT NULL COMMENT '身高（cm）' AFTER `weight`"),
-            ("age", "ALTER TABLE `user` ADD COLUMN `age` INT DEFAULT NULL COMMENT '年龄' AFTER `height`"),
-            ("gender", "ALTER TABLE `user` ADD COLUMN `gender` VARCHAR(10) DEFAULT NULL COMMENT '性别: male/female/other' AFTER `age`")
+            # user
+            ("user", "weight", "ALTER TABLE `user` ADD COLUMN `weight` FLOAT DEFAULT NULL COMMENT '体重（kg）'"),
+            ("user", "height", "ALTER TABLE `user` ADD COLUMN `height` FLOAT DEFAULT NULL COMMENT '身高（cm）'"),
+            ("user", "age", "ALTER TABLE `user` ADD COLUMN `age` INT DEFAULT NULL COMMENT '年龄'"),
+            ("user", "gender", "ALTER TABLE `user` ADD COLUMN `gender` VARCHAR(10) DEFAULT NULL COMMENT '性别: male/female/other'"),
+            ("user", "avatar_url", "ALTER TABLE `user` ADD COLUMN `avatar_url` VARCHAR(500) DEFAULT NULL COMMENT '头像URL/路径'"),
+            # trip_plan
+            ("trip_plan", "route_cache", "ALTER TABLE `trip_plan` ADD COLUMN `route_cache` JSON NULL COMMENT '已生成路线缓存（JSON）'"),
+            ("trip_plan", "route_cache_updated_at", "ALTER TABLE `trip_plan` ADD COLUMN `route_cache_updated_at` TIMESTAMP NULL COMMENT '路线缓存更新时间'"),
+            ("trip_plan", "ai_explanation", "ALTER TABLE `trip_plan` ADD COLUMN `ai_explanation` TEXT NULL COMMENT 'AI生成解释说明（长文，向用户解释依据与执行建议）'"),
+            ("trip_plan", "ai_advice_bullets", "ALTER TABLE `trip_plan` ADD COLUMN `ai_advice_bullets` JSON NULL COMMENT 'AI结构化建议要点，JSON 字符串数组'"),
         ]
-        
-        for column_name, sql in migrations:
-            if column_name not in existing_columns:
-                print(f"添加字段: {column_name}")
-                try:
-                    cursor.execute(sql)
-                    conn.commit()
-                    print(f"  ✅ 成功添加 {column_name}")
-                except Exception as e:
-                    print(f"  ⚠️ 添加 {column_name} 失败: {e}")
-            else:
-                print(f"  ⏭️ 字段 {column_name} 已存在，跳过")
-        
-        # 验证结果
-        cursor.execute("""
-            SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_COMMENT 
-            FROM INFORMATION_SCHEMA.COLUMNS 
-            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'user' 
-            AND COLUMN_NAME IN ('weight', 'height', 'age', 'gender')
-        """, (db_config['database'],))
-        
-        print("\n验证迁移结果:")
-        for row in cursor.fetchall():
-            print(f"  {row[0]}: {row[1]} (nullable={row[2]}) - {row[3]}")
+
+        print("开始迁移缺失字段...")
+        for table_name, column_name, sql in migrations:
+            cursor.execute("""
+                SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s AND COLUMN_NAME = %s
+            """, (db_config['database'], table_name, column_name))
+            exists = cursor.fetchone() is not None
+            if exists:
+                print(f"  ⏭️ {table_name}.{column_name} 已存在，跳过")
+                continue
+            print(f"  ➕ 添加字段: {table_name}.{column_name}")
+            try:
+                cursor.execute(sql)
+                conn.commit()
+                print(f"  ✅ 成功添加 {table_name}.{column_name}")
+            except Exception as e:
+                print(f"  ⚠️ 添加 {table_name}.{column_name} 失败: {e}")
         
         cursor.close()
         conn.close()

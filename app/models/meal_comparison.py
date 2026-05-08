@@ -35,6 +35,31 @@ class BeforeMealUploadResponse(BaseModel):
         }
 
 
+# ==================== 餐前份量确认模型 ====================
+
+class EditedDishWeight(BaseModel):
+    """用户编辑后的单个菜品份量"""
+    name: str = Field(..., description="菜品名称")
+    estimated_weight: float = Field(..., description="用户确认后的重量（g）", gt=0)
+
+
+class BeforeMealConfirmRequest(BaseModel):
+    """餐前份量确认请求"""
+    dishes: list[EditedDishWeight] = Field(..., description="用户确认后的菜品份量列表")
+    meal_style: str = Field(default="normal", description="口味系数：light/normal/heavy")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "dishes": [
+                    {"name": "红烧肉", "estimated_weight": 180},
+                    {"name": "清炒时蔬", "estimated_weight": 120}
+                ],
+                "meal_style": "normal"
+            }
+        }
+
+
 # ==================== 餐后上传相关模型 ====================
 
 class AfterMealUploadResponse(BaseModel):

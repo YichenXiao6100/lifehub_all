@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_NAME = "text-embedding-v4"
 EMBEDDING_DIM = 1024
+MAX_EMBED_BATCH_SIZE = 10
 
 
 class EmbeddingService(Embeddings):
@@ -46,7 +47,15 @@ class EmbeddingService(Embeddings):
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
         self._load_model()
-        return self._model.embed_documents(texts)
+        if not texts:
+            return []
+
+        # DashScope embedding 接口单次 batch 上限为 10，超出会报 InvalidParameter。
+        vectors: List[List[float]] = []
+        for i in range(0, len(texts), MAX_EMBED_BATCH_SIZE):
+            chunk = texts[i : i + MAX_EMBED_BATCH_SIZE]
+            vectors.extend(self._model.embed_documents(chunk))
+        return vectors
 
     def embed_query(self, text: str) -> List[float]:
         self._load_model()

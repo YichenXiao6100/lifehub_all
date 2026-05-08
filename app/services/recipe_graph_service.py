@@ -162,6 +162,56 @@ class RecipeGraphService:
             "reasoning_text": "知识图谱过敏原推理：\n" + "\n".join(reasoning_parts) if reasoning_parts else "",
         }
 
+    def get_recipe_with_citations(
+        self,
+        food_name: str,
+        top_k: int = 3,
+        max_distance: float = 1.2,
+    ) -> tuple[str, List[Dict[str, Any]]]:
+        """返回菜谱知识图谱上下文与引用来源。"""
+        results = [
+            r for r in self.search_recipe(food_name, top_k=top_k)
+            if r.get("distance", float("inf")) <= max_distance
+        ]
+        if not results:
+            return "", []
+
+        parts = ["以下是菜谱知识图谱中的相关参考信息："]
+        citations: List[Dict[str, Any]] = []
+        for i, item in enumerate(results, 1):
+            meta = item.get("metadata", {})
+            try:
+                ingredients = json.loads(meta.get("ingredients", "[]"))
+                allergen_codes = json.loads(meta.get("allergen_codes", "[]"))
+                direct_codes = json.loads(meta.get("direct_allergen_codes", "[]"))
+                hidden_codes = json.loads(meta.get("hidden_allergen_codes", "[]"))
+            except (json.JSONDecodeError, TypeError):
+                ingredients, allergen_codes, direct_codes, hidden_codes = [], [], [], []
+
+            parts.append(
+                f"\n参考{i}：{meta.get('dish_name', '')}\n"
+                f"  配料：{'、'.join(ingredients) if ingredients else '未知'}\n"
+                f"  过敏原代码：{'、'.join(allergen_codes) if allergen_codes else '未标注'}"
+            )
+            if meta.get("hidden_allergen_notes"):
+                parts.append(f"  隐性过敏原说明：{meta.get('hidden_allergen_notes')}")
+
+            citations.append(
+                {
+                    "source": "菜谱知识图谱",
+                    "entry": meta.get("dish_name", ""),
+                    "ingredients": ingredients,
+                    "allergen_codes": allergen_codes,
+                    "direct_allergen_codes": direct_codes,
+                    "hidden_allergen_codes": hidden_codes,
+                    "hidden_allergen_notes": meta.get("hidden_allergen_notes", ""),
+                    "distance": float(item.get("distance", float("inf"))),
+                }
+            )
+
+        parts.append("\n请优先根据上述图谱信息判断潜在过敏原与配料风险。")
+        return "\n".join(parts), citations
+
     def get_hidden_allergens_for_dish(self, food_name: str, max_distance: float = 0.8) -> List[Dict[str, Any]]:
         context = self.get_allergen_context(food_name, top_k=2, max_distance=max_distance)
         return [

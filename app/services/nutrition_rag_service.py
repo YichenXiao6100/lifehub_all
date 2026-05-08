@@ -147,6 +147,61 @@ class NutritionRAGService:
         parts.append("\n请参考以上数据给出准确的营养分析。如果查询的菜品与参考数据不完全匹配，请根据参考数据进行合理估算，但不要编造不存在的数据。")
         return "\n".join(parts)
 
+    def get_nutrition_with_citations(
+        self,
+        food_name: str,
+        top_k: int = 3,
+        max_distance: float = 1.5,
+    ) -> tuple[str, List[Dict[str, Any]]]:
+        """返回营养上下文与可直接展示的引用来源。"""
+        results = [
+            r for r in self.search_nutrition(food_name, top_k=top_k)
+            if r.get("distance", float("inf")) <= max_distance
+        ]
+        if not results:
+            return "", []
+
+        parts = ["以下是《中国食物成分表》中的相关参考数据："]
+        citations: List[Dict[str, Any]] = []
+
+        for i, item in enumerate(results, 1):
+            meta = item.get("metadata", {})
+            calories = float(meta.get("calories", 0) or 0)
+            protein = float(meta.get("protein", 0) or 0)
+            fat = float(meta.get("fat", 0) or 0)
+            carbs = float(meta.get("carbs", 0) or 0)
+            fiber = float(meta.get("fiber", 0) or 0)
+            sodium = float(meta.get("sodium", 0) or 0)
+
+            parts.append(
+                f"\n参考{i}：{meta.get('food_name', '')}\n  每100g：热量{calories}千卡，"
+                f"蛋白质{protein}g，脂肪{fat}g，碳水{carbs}g，膳食纤维{fiber}g，钠{sodium}mg"
+            )
+            if meta.get("common_serving"):
+                parts.append(f"  常见份量：{meta['common_serving']}")
+            if meta.get("cooking_notes"):
+                parts.append(f"  备注：{meta['cooking_notes']}")
+
+            citations.append(
+                {
+                    "source": "中国食物成分表",
+                    "entry": meta.get("food_name", ""),
+                    "category": meta.get("category", ""),
+                    "calories": calories,
+                    "protein": protein,
+                    "fat": fat,
+                    "carbs": carbs,
+                    "common_serving": meta.get("common_serving", ""),
+                    "cooking_notes": meta.get("cooking_notes", ""),
+                    "distance": float(item.get("distance", float("inf"))),
+                }
+            )
+
+        parts.append(
+            "\n请参考以上数据给出准确的营养分析。如果查询的菜品与参考数据不完全匹配，请根据参考数据进行合理估算，但不要编造不存在的数据。"
+        )
+        return "\n".join(parts), citations
+
     def get_knowledge_base_stats(self) -> Dict[str, Any]:
         try:
             return {"exists": True, "row_count": self._vector_store._collection.count()}

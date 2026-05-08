@@ -84,6 +84,11 @@ def configure_runtime_environment() -> Dict[str, str]:
             sentence_transformers_home,
         ),
         "TORCH_HOME": _set_env("TORCH_HOME", torch_home),
+        # 关闭 Chroma 匿名遥测，避免 telemetry 兼容问题干扰日志
+        "ANONYMIZED_TELEMETRY": _set_env(
+            "ANONYMIZED_TELEMETRY",
+            os.getenv("ANONYMIZED_TELEMETRY", "False"),
+        ),
     }
     return env_map
 
