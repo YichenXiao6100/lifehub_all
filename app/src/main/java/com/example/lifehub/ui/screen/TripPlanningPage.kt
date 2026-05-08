@@ -3,6 +3,9 @@ package com.example.lifehub.ui.screen
 import android.Manifest
 import android.content.Context
 import android.location.Location
+import com.amap.api.location.AMapLocation
+import com.amap.api.location.AMapLocationClient
+import com.amap.api.location.AMapLocationClientOption
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,8 +92,11 @@ import com.google.android.gms.location.Priority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 private val PlanBgTop = Color(0xFFF1FAF4)
 private val PlanBgBottom = Color(0xFFF8FCF9)
@@ -163,9 +169,7 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
 
     LaunchedEffect(locationPermissionsState.allPermissionsGranted) {
         if (locationPermissionsState.allPermissionsGranted) {
-            isLocating = true
             userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
-            isLocating = false
         }
     }
 
@@ -180,25 +184,22 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
 
         coroutineScope.launch {
             if (userLocation == null) {
-                isLocating = true
-                userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
-                isLocating = false
+                try {
+                    isLocating = true
+                    userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
+                } finally {
+                    isLocating = false
+                }
             }
 
             val safeLocation = userLocation
-            if (safeLocation == null) {
-                // 关键保护：经纬度为空时严格拦截，不允许向后端发送请求
-                showLocationWarning = true
-                return@launch
-            }
-
             val prompt = inputText.trim()
             inputText = ""
             tripViewModel.sendChatPrompt(
                 userId = userId,
                 query = prompt,
-                latitude = safeLocation.first,
-                longitude = safeLocation.second
+                latitude = safeLocation?.first,
+                longitude = safeLocation?.second
             )
         }
     }
@@ -482,9 +483,12 @@ fun TripPlanningPage(navController: NavController, tripViewModel: TripViewModel 
                         if (!locationPermissionsState.allPermissionsGranted) {
                             locationPermissionsState.launchMultiplePermissionRequest()
                         } else {
-                            isLocating = true
-                            userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
-                            isLocating = false
+                            try {
+                                isLocating = true
+                                userLocation = fetchCurrentLocationWithRetry(context)?.let { Pair(it.latitude, it.longitude) }
+                            } finally {
+                                isLocating = false
+                            }
                         }
                     }
                 }) {
@@ -514,11 +518,70 @@ private fun ChatMessageData.toAgentMessage(): AgentMessage {
 private suspend fun fetchCurrentLocation(context: Context): Location? {
     return withContext(Dispatchers.IO) {
         try {
+            fetchAmapCurrentLocation(context)?.let { return@withContext it }
+
             val client = LocationServices.getFusedLocationProviderClient(context)
-            client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
-                ?: client.lastLocation.await()
+            withTimeoutOrNull(5000L) {
+                client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
+                    ?: client.lastLocation.await()
+            }
         } catch (_: Exception) {
             null
+        }
+    }
+}
+
+@Suppress("MissingPermission")
+private suspend fun fetchAmapCurrentLocation(context: Context): Location? {
+    return withTimeoutOrNull(8000L) {
+        suspendCancellableCoroutine { continuation ->
+            var client: AMapLocationClient? = null
+            try {
+                client = AMapLocationClient(context.applicationContext)
+                val option = AMapLocationClientOption().apply {
+                    locationMode = AMapLocationClientOption.AMapLocationMode.Hight_Accuracy
+                    isOnceLocation = true
+                    isNeedAddress = false
+                    isMockEnable = false
+                    httpTimeOut = 6000L
+                }
+
+                client.setLocationOption(option)
+                client.setLocationListener { amapLocation: AMapLocation? ->
+                    val location = if (
+                        amapLocation != null &&
+                        amapLocation.errorCode == 0 &&
+                        amapLocation.latitude != 0.0 &&
+                        amapLocation.longitude != 0.0
+                    ) {
+                        Location("amap").apply {
+                            latitude = amapLocation.latitude
+                            longitude = amapLocation.longitude
+                            accuracy = amapLocation.accuracy
+                            time = amapLocation.time
+                        }
+                    } else {
+                        null
+                    }
+
+                    client?.stopLocation()
+                    client?.onDestroy()
+                    if (continuation.isActive) {
+                        continuation.resume(location)
+                    }
+                }
+                continuation.invokeOnCancellation {
+                    client?.stopLocation()
+                    client?.onDestroy()
+                }
+                client.startLocation()
+            } catch (_: Exception) {
+                client?.stopLocation()
+                client?.onDestroy()
+                if (continuation.isActive) {
+                    continuation.resume(null)
+                }
+            }
         }
     }
 }

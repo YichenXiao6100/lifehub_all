@@ -31,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
@@ -77,6 +79,17 @@ fun BeforeMealCameraPage(navController: NavController) {
     var recognizedBeforeMealData by remember { mutableStateOf<BeforeMealData?>(null) }
     var editedWeights by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var confirmError by remember { mutableStateOf<String?>(null) }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            capturedImageUri = uri
+            showPreview = true
+            recognizedBeforeMealData = null
+            editedWeights = emptyMap()
+            confirmError = null
+            foodViewModel.resetBeforeMealUploadState()
+            foodViewModel.resetBeforeMealConfirmState()
+        }
+    }
 
     // 上传状态
     val uploadState by foodViewModel.beforeMealUploadState.collectAsState()
@@ -144,6 +157,7 @@ fun BeforeMealCameraPage(navController: NavController) {
     if (!cameraPermissionState.status.isGranted) {
         BeforeMealPermissionDeniedContent(
                 onRequestPermission = { cameraPermissionState.launchPermissionRequest() },
+                onPickImage = { galleryLauncher.launch("image/*") },
                 onBack = { navController.navigateUp() }
         )
         return
@@ -338,6 +352,19 @@ fun BeforeMealCameraPage(navController: NavController) {
                         tint = Color.White,
                         modifier = Modifier.size(36.dp)
                 )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            TextButton(onClick = { galleryLauncher.launch("image/*") }) {
+                Icon(
+                        Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("从相册选择", color = Color.White, fontSize = 14.sp)
             }
         }
     }
@@ -589,6 +616,7 @@ class BeforeMealCameraController(private val context: Context) {
 @Composable
 private fun BeforeMealPermissionDeniedContent(
         onRequestPermission: () -> Unit,
+        onPickImage: () -> Unit,
         onBack: () -> Unit
 ) {
     Column(
@@ -631,6 +659,21 @@ private fun BeforeMealPermissionDeniedContent(
                 colors = ButtonDefaults.buttonColors(containerColor = VitalOrange)
         ) {
             Text("授权相机权限", color = Color.White)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedButton(
+                onClick = onPickImage,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+        ) {
+            Icon(
+                    Icons.Default.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("从相册选择")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
