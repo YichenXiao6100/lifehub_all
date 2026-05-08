@@ -33,13 +33,22 @@ class DailyCalorieStats(BaseModel):
     intake_calories: float = Field(0.0, description="摄入热量（kcal）")
     meal_count: int = Field(0, description="餐次数量")
     
-    # 消耗相关（有效消耗：有运动记录时用实际值，否则用计划值）
-    burn_calories: float = Field(0.0, description="有效消耗热量（kcal）")
-    exercise_count: int = Field(0, description="运动计划项目数量")
-    exercise_duration: int = Field(0, description="运动计划总时长（分钟）")
+    # 消耗相关（主展示：仅统计用户实际打卡的运动记录，不含「只生成未执行」的计划）
+    burn_calories: float = Field(0.0, description="实际运动消耗热量合计（kcal），来自运动记录")
+    exercise_count: int = Field(0, description="实际运动记录条数（当日运动打卡次数）")
+    exercise_duration: int = Field(0, description="实际运动时长合计（分钟），来自运动记录")
+    planned_exercise_item_count: int = Field(
+        0, description="运动计划中的节点条数（未执行也算，便于与 actual 对比）",
+    )
+    planned_exercise_duration_minutes: int = Field(
+        0, description="运动计划中各节点预计时长之和（分钟）",
+    )
     
     # Phase 26新增：计划消耗 vs 实际消耗
-    planned_burn_calories: float = Field(0.0, description="计划消耗热量（来自运动计划，kcal）")
+    planned_burn_calories: float = Field(
+        0.0,
+        description="计划消耗热量（kcal）：按运动计划节点用 METs×体重×时长实时推算，而非使用节点上 AI 预估的 cost 字段",
+    )
     actual_burn_calories: float = Field(0.0, description="实际消耗热量（来自运动记录，kcal）")
     actual_exercise_count: int = Field(0, description="实际运动记录数量")
     actual_exercise_duration: int = Field(0, description="实际运动总时长（分钟）")
@@ -63,10 +72,12 @@ class DailyCalorieStats(BaseModel):
                 "user_id": 1,
                 "intake_calories": 1800.0,
                 "meal_count": 3,
-                "burn_calories": 500.0,
+                "burn_calories": 450.0,
                 "exercise_count": 2,
-                "exercise_duration": 60,
-                "planned_burn_calories": 500.0,
+                "exercise_duration": 55,
+                "planned_exercise_item_count": 4,
+                "planned_exercise_duration_minutes": 90,
+                "planned_burn_calories": 520.0,
                 "actual_burn_calories": 450.0,
                 "actual_exercise_count": 2,
                 "actual_exercise_duration": 55,
@@ -119,7 +130,7 @@ class WeeklyCalorieStats(BaseModel):
     
     # 统计数据
     total_meals: int = Field(0, description="周总餐次")
-    total_exercises: int = Field(0, description="周总运动次数")
+    total_exercises: int = Field(0, description="周合计运动打卡次数（运动记录条数）")
     active_days: int = Field(0, description="有记录的天数")
     
     # 每日明细
@@ -161,16 +172,18 @@ class DailyCalorieStatsResponse(BaseModel):
                     "user_id": 1,
                     "intake_calories": 1800.0,
                     "meal_count": 3,
-                    "burn_calories": 500.0,
+                    "burn_calories": 450.0,
                     "exercise_count": 2,
-                    "exercise_duration": 60,
-                    "planned_burn_calories": 500.0,
+                    "exercise_duration": 55,
+                    "planned_exercise_item_count": 4,
+                    "planned_exercise_duration_minutes": 90,
+                    "planned_burn_calories": 520.0,
                     "actual_burn_calories": 450.0,
                     "actual_exercise_count": 2,
                     "actual_exercise_duration": 55,
                     "net_calories": 1350.0,
                     "calorie_deficit": 1350.0,
-                    "goal_achievement_rate": 90.0
+                    "goal_achievement_rate": 86.5
                 }
             }
         }

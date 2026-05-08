@@ -29,6 +29,7 @@ from app.db_models.user import User
 from app.db_models.diet_record import DietRecord
 from app.db_models.trip_plan import TripPlan
 from app.db_models.trip_item import TripItem
+from app.db_models.exercise_record import ExerciseRecord
 from app.services.stats_service import StatsService
 
 
@@ -203,8 +204,46 @@ def test_trip_plans(db_session, test_user):
     )
     db_session.add(item3)
     db_session.commit()
-    
+
     return [trip1, trip2]
+
+
+@pytest.fixture
+def test_exercise_records(db_session, test_user, test_trip_plans):
+    """与 test_trip_plans 同一天的运动打卡记录（热量分析仅统计实际运动）"""
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    trip1, trip2 = test_trip_plans[0], test_trip_plans[1]
+    recs = [
+        ExerciseRecord(
+            user_id=test_user.id,
+            plan_id=trip1.id,
+            exercise_type="walking",
+            actual_calories=150.0,
+            actual_duration=30,
+            exercise_date=today,
+        ),
+        ExerciseRecord(
+            user_id=test_user.id,
+            plan_id=trip1.id,
+            exercise_type="outdoor",
+            actual_calories=100.0,
+            actual_duration=20,
+            exercise_date=today,
+        ),
+        ExerciseRecord(
+            user_id=test_user.id,
+            plan_id=trip2.id,
+            exercise_type="running",
+            actual_calories=300.0,
+            actual_duration=40,
+            exercise_date=yesterday,
+        ),
+    ]
+    for r in recs:
+        db_session.add(r)
+    db_session.commit()
+    return recs
 
 
 # ==================== 每日统计服务测试 ====================
@@ -212,7 +251,9 @@ def test_trip_plans(db_session, test_user):
 class TestDailyCalorieStatsService:
     """每日热量统计服务测试"""
     
-    def test_daily_stats_with_data(self, db_session, test_user, test_diet_records, test_trip_plans):
+    def test_daily_stats_with_data(
+        self, db_session, test_user, test_diet_records, test_trip_plans, test_exercise_records
+    ):
         """测试有数据的情况"""
         today = date.today()
         
@@ -251,7 +292,9 @@ class TestDailyCalorieStatsService:
         
         print("✓ 空数据测试通过")
     
-    def test_daily_stats_yesterday(self, db_session, test_user, test_diet_records, test_trip_plans):
+    def test_daily_stats_yesterday(
+        self, db_session, test_user, test_diet_records, test_trip_plans, test_exercise_records
+    ):
         """测试昨天的数据"""
         yesterday = date.today() - timedelta(days=1)
         
@@ -274,7 +317,9 @@ class TestDailyCalorieStatsService:
 class TestWeeklyCalorieStatsService:
     """每周热量统计服务测试"""
     
-    def test_weekly_stats_with_data(self, db_session, test_user, test_diet_records, test_trip_plans):
+    def test_weekly_stats_with_data(
+        self, db_session, test_user, test_diet_records, test_trip_plans, test_exercise_records
+    ):
         """测试有数据的每周统计"""
         today = date.today()
         week_start = today - timedelta(days=today.weekday())
@@ -313,7 +358,9 @@ class TestWeeklyCalorieStatsService:
         
         print("✓ 空周统计测试通过")
     
-    def test_weekly_breakdown_structure(self, db_session, test_user, test_diet_records, test_trip_plans):
+    def test_weekly_breakdown_structure(
+        self, db_session, test_user, test_diet_records, test_trip_plans, test_exercise_records
+    ):
         """测试每日明细结构"""
         today = date.today()
         week_start = today - timedelta(days=today.weekday())
@@ -438,14 +485,26 @@ class TestCalorieCalculationAccuracy:
         for item in items:
             db_session.add(item)
         db_session.commit()
-        
+
+        for cal, dur, et in [(200.0, 30, "running"), (150.0, 20, "cycling"), (50.0, 10, "indoor")]:
+            db_session.add(
+                ExerciseRecord(
+                    user_id=test_user.id,
+                    plan_id=trip.id,
+                    exercise_type=et,
+                    actual_calories=cal,
+                    actual_duration=dur,
+                    exercise_date=today,
+                )
+            )
+        db_session.commit()
+
         stats = stats_service.get_daily_calorie_stats(db_session, test_user.id, today)
-        
-        # 验证总消耗
+
         assert stats.burn_calories == 200.0 + 150.0 + 50.0
         assert stats.exercise_count == 3
         assert stats.exercise_duration == 30 + 20 + 10
-        
+
         print(f"✓ 运动消耗测试通过: 总消耗={stats.burn_calories}")
 
 
@@ -536,17 +595,29 @@ class TestBoundaryConditions:
             place_name="马拉松路线",
             place_type="running",
             duration=240,
-            cost=2500.0
+            cost=2500.0,
         )
         db_session.add(item)
         db_session.commit()
-        
+
+        db_session.add(
+            ExerciseRecord(
+                user_id=test_user.id,
+                plan_id=trip.id,
+                exercise_type="running",
+                actual_calories=2500.0,
+                actual_duration=240,
+                exercise_date=today,
+            )
+        )
+        db_session.commit()
+
         stats = stats_service.get_daily_calorie_stats(db_session, test_user.id, today)
-        
-        # 净热量应为负值
+
+        # 净热量应为负值（消耗取当日运动打卡）
         assert stats.net_calories == 100.0 - 2500.0
         assert stats.net_calories < 0
-        
+
         print(f"✓ 负净热量测试通过: 净热量={stats.net_calories}")
     
     def test_nonexistent_user(self, db_session):

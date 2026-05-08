@@ -39,6 +39,7 @@ from app.db_models.trip_plan import TripPlan
 from app.db_models.trip_item import TripItem
 from app.db_models.exercise_record import ExerciseRecord
 from app.services.stats_service import StatsService
+from app.services.mets_service import get_mets_service
 
 
 # ==================== 测试数据库配置 ====================
@@ -209,13 +210,18 @@ class TestDietExerciseLinkage:
         # 摄入 = 300 + 500 + 400 = 1200
         assert stats.intake_calories == 1200.0
 
-        # 计划消耗 = 200 + 100 = 300
-        assert stats.planned_burn_calories == 300.0
+        # 计划消耗 = METs×体重×时长（与详情/统计一致，非 item.cost）
+        mets_svc = get_mets_service()
+        w = test_user.weight
+        exp_planned = mets_svc.calculate_calories(
+            "walking", w, 30
+        ) + mets_svc.calculate_calories("walking", w, 20)
+        assert abs(stats.planned_burn_calories - exp_planned) < 1.0
 
         # 实际消耗 = 180 + 100 = 280
         assert stats.actual_burn_calories == 280.0
 
-        # burn_calories 应该使用实际消耗（有运动记录时优先使用实际值）
+        # burn_calories 仅为实际运动消耗
         assert stats.burn_calories == 280.0
 
         # 实际热量缺口 = 摄入 - 实际消耗 = 1200 - 280 = 920
@@ -223,11 +229,14 @@ class TestDietExerciseLinkage:
 
         # 达成率 = 实际消耗 / 计划消耗 * 100 = 280 / 300 * 100 ≈ 93.3
         assert stats.goal_achievement_rate is not None
-        assert abs(stats.goal_achievement_rate - 93.3) < 0.1
+        exp_rate = round((280.0 / exp_planned) * 100, 1)
+        assert abs(stats.goal_achievement_rate - exp_rate) < 0.5
 
         # 验证运动记录统计
         assert stats.actual_exercise_count == 2
         assert stats.actual_exercise_duration == 35 + 18
+        assert stats.exercise_count == stats.actual_exercise_count
+        assert stats.exercise_duration == stats.actual_exercise_duration
 
         print(f"✓ 联动统计通过: 摄入={stats.intake_calories}, 实际消耗={stats.actual_burn_calories}, "
               f"计划消耗={stats.planned_burn_calories}, 达成率={stats.goal_achievement_rate}%")
@@ -246,14 +255,18 @@ class TestDietExerciseLinkage:
         stats = stats_service.get_daily_calorie_stats(db_session, test_user.id, today)
 
         assert stats.intake_calories == 800.0
-        assert stats.planned_burn_calories == 200.0
+        mets_svc = get_mets_service()
+        exp_planned = mets_svc.calculate_calories("walking", test_user.weight, 30)
+        assert abs(stats.planned_burn_calories - exp_planned) < 1.0
         assert stats.actual_burn_calories == 0.0
 
-        # 没有运动记录时，burn_calories 使用计划值
-        assert stats.burn_calories == 200.0
+        # 无运动打卡则不计入「消耗」
+        assert stats.burn_calories == 0.0
 
-        # 热量缺口仍基于有效的burn_calories
-        assert stats.calorie_deficit == 600.0
+        assert stats.calorie_deficit == 800.0
+
+        assert stats.exercise_count == 0
+        assert stats.exercise_duration == 0
 
         # 没有实际运动记录时，达成率为0
         assert stats.goal_achievement_rate == 0.0
@@ -396,12 +409,15 @@ class TestGoalAchievementRate:
         ], plan_id=trip.id)
 
         stats = stats_service.get_daily_calorie_stats(db_session, test_user.id, today)
-        # 计划: 150 + 250 = 400
-        # 实际: 120 + 200 + 80 = 400
-        # 达成率: 400 / 400 * 100 = 100.0
-        assert stats.planned_burn_calories == 400.0
+        mets_svc = get_mets_service()
+        w = test_user.weight
+        exp_planned = mets_svc.calculate_calories(
+            "walking", w, 30
+        ) + mets_svc.calculate_calories("walking", w, 40)
+        assert abs(stats.planned_burn_calories - exp_planned) < 1.0
         assert stats.actual_burn_calories == 400.0
-        assert abs(stats.goal_achievement_rate - 100.0) < 0.1
+        exp_rate = round((400.0 / exp_planned) * 100, 1)
+        assert abs(stats.goal_achievement_rate - exp_rate) < 0.5
         print("✓ 多项运动达成率测试通过")
 
 
@@ -674,6 +690,8 @@ class TestModelFields:
         assert hasattr(stats, 'meal_count')
         assert hasattr(stats, 'exercise_count')
         assert hasattr(stats, 'exercise_duration')
+        assert hasattr(stats, 'planned_exercise_item_count')
+        assert hasattr(stats, 'planned_exercise_duration_minutes')
         assert hasattr(stats, 'meal_breakdown')
 
         print("✓ 所有字段验证通过")
@@ -696,6 +714,8 @@ class TestModelFields:
         assert 'actual_burn_calories' in stats_dict
         assert 'calorie_deficit' in stats_dict
         assert 'goal_achievement_rate' in stats_dict
+        assert 'planned_exercise_item_count' in stats_dict
+        assert 'planned_exercise_duration_minutes' in stats_dict
 
         print("✓ 序列化验证通过")
 
@@ -754,20 +774,21 @@ class TestIntegrationScenarios:
         assert stats.intake_calories == 1300.0  # 250+450+500+100
         assert stats.meal_count == 4
 
-        # 验证计划消耗
-        assert stats.planned_burn_calories == 450.0  # 150+300
+        mets_svc = get_mets_service()
+        w = test_user.weight
+        exp_planned = mets_svc.calculate_calories(
+            "walking", w, 30
+        ) + mets_svc.calculate_calories("running", w, 30)
+        assert abs(stats.planned_burn_calories - exp_planned) < 1.0
 
-        # 验证实际消耗
         assert stats.actual_burn_calories == 450.0  # 130+320
 
-        # 验证有效消耗使用实际值
         assert stats.burn_calories == 450.0
 
-        # 验证热量缺口
         assert stats.calorie_deficit == 850.0  # 1300-450
 
-        # 验证达成率
-        assert abs(stats.goal_achievement_rate - 100.0) < 0.1
+        exp_rate = round((450.0 / exp_planned) * 100, 1)
+        assert abs(stats.goal_achievement_rate - exp_rate) < 0.5
 
         print("✓ 完整一天场景测试通过")
 

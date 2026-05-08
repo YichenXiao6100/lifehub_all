@@ -598,6 +598,8 @@ class TestStatsModels:
         assert stats.intake_calories == 0.0
         assert stats.burn_calories == 0.0
         assert stats.net_calories == 0.0
+        assert stats.planned_exercise_item_count == 0
+        assert stats.planned_exercise_duration_minutes == 0
         assert stats.meal_breakdown is None
 
     def test_daily_breakdown(self):

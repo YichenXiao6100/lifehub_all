@@ -8,7 +8,7 @@ Phase 51: 运动频率分析
 
 提供每日/每周热量统计功能：
 - 统计饮食记录的摄入热量
-- 统计运动计划的计划消耗热量
+- 统计运动计划的「计划消耗」热量（按计划节点 METs×用户体重×时长实时推算，对齐详情页 METs）
 - 统计运动记录的实际消耗热量（Phase 26新增）
 - 计算净热量（摄入-有效消耗）
 - 计算实际热量缺口和目标达成率（Phase 26新增）
@@ -38,10 +38,21 @@ from app.models.stats import (
     ExerciseFrequencyData, DailyExerciseFrequency, ExerciseTypeDistribution,
     EXERCISE_TYPE_LABELS
 )
+from app.services.mets_service import get_mets_service
 
 
 class StatsService:
     """统计服务类"""
+
+    @staticmethod
+    def _planned_kcal_from_trip_item(item, weight_kg: Optional[float]) -> float:
+        """
+        按计划节点推算消耗（METs × 体重 × 时长），与落库 METs 逻辑一致，
+        不采用 trip_item.cost（可能仍为模型给出的目标卡路里）。
+        """
+        et = item.place_type or "walking"
+        dur = item.duration if item.duration and item.duration > 0 else 0
+        return float(get_mets_service().calculate_calories(et, weight_kg, dur))
 
     @staticmethod
     def parse_date(date_str: str) -> date:
@@ -71,6 +82,8 @@ class StatsService:
                 burn_calories=0.0,
                 exercise_count=0,
                 exercise_duration=0,
+                planned_exercise_item_count=0,
+                planned_exercise_duration_minutes=0,
                 planned_burn_calories=0.0,
                 actual_burn_calories=0.0,
                 actual_exercise_count=0,
@@ -137,25 +150,26 @@ class StatsService:
             if meal_type in meal_breakdown:
                 meal_breakdown[meal_type] += calories
 
-        # 查询当日运动计划（计划消耗）
+        user = user_crud.get_user_by_id(db, user_id)
+        weight_kg = user.weight if user and user.weight else None
+
+        # 查询当日运动计划（计划消耗按 METs 推算，而非 item.cost）
         trip_plans = trip_plan_crud.get_trip_plans_covering_date(
             db, user_id, target_date
         )
 
-        # 计算计划消耗热量
+        # 运动计划节点：计划消耗（METs）、节点数与计划时长（与是否已打卡无关）
         planned_burn_calories = 0.0
-        exercise_count = 0
-        exercise_duration = 0
+        planned_exercise_item_count = 0
+        planned_exercise_duration_minutes = 0
 
         for trip in trip_plans:
             items = trip_item_crud.get_trip_items_by_trip_id(db, trip.id)
 
             for item in items:
-                if item.cost:
-                    planned_burn_calories += item.cost
-                exercise_count += 1
-                if item.duration:
-                    exercise_duration += item.duration
+                planned_burn_calories += self._planned_kcal_from_trip_item(item, weight_kg)
+                planned_exercise_item_count += 1
+                planned_exercise_duration_minutes += int(item.duration or 0)
 
         # Phase 26: 查询当日运动记录（实际消耗）
         exercise_records = exercise_record_crud.get_exercise_records_by_date(
@@ -170,13 +184,10 @@ class StatsService:
             actual_burn_calories += record.actual_calories or 0.0
             actual_exercise_duration += record.actual_duration or 0
 
-        # 有效消耗：有运动记录时用实际值，否则用计划值
-        if actual_exercise_count > 0:
-            burn_calories = actual_burn_calories
-        else:
-            burn_calories = planned_burn_calories
+        # 主展示口径：消耗/次数/时长均为「当日运动记录」实际值；无打卡则为 0
+        burn_calories = actual_burn_calories
 
-        # 计算净热量和热量缺口
+        # 计算净热量和热量缺口（摄入 − 实际运动消耗）
         net_calories = intake_calories - burn_calories
         calorie_deficit = net_calories  # 正值=热量盈余，负值=热量亏缺
 
@@ -193,8 +204,10 @@ class StatsService:
             intake_calories=round(intake_calories, 2),
             meal_count=meal_count,
             burn_calories=round(burn_calories, 2),
-            exercise_count=exercise_count,
-            exercise_duration=exercise_duration,
+            exercise_count=actual_exercise_count,
+            exercise_duration=actual_exercise_duration,
+            planned_exercise_item_count=planned_exercise_item_count,
+            planned_exercise_duration_minutes=planned_exercise_duration_minutes,
             planned_burn_calories=round(planned_burn_calories, 2),
             actual_burn_calories=round(actual_burn_calories, 2),
             actual_exercise_count=actual_exercise_count,
@@ -628,6 +641,9 @@ class StatsService:
         sum_exercise_duration = 0
         sum_planned_burn = 0.0
 
+        user_row = user_crud.get_user_by_id(db, user_id)
+        weight_kg = user_row.weight if user_row and user_row.weight else None
+
         for i in range(total_days):
             d = start_date + timedelta(days=i)
 
@@ -658,7 +674,9 @@ class StatsService:
             for p in plans:
                 items = trip_item_crud.get_trip_items_by_trip_id(db, p.id)
                 for item in items:
-                    sum_planned_burn += item.cost or 0.0
+                    sum_planned_burn += StatsService._planned_kcal_from_trip_item(
+                        item, weight_kg
+                    )
 
         active_days = max(days_with_diet, days_with_exercise)
         divisor = active_days if active_days > 0 else 1

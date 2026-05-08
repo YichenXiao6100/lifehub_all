@@ -19,6 +19,7 @@ from app.models.exercise import (
     ExerciseRecordListResponse,
     ExerciseRecordDetailResponse,
 )
+from app.services.mets_service import get_mets_service
 
 VALID_EXERCISE_TYPES = {
     "walking",
@@ -112,7 +113,17 @@ def create_exercise_record(
                     db, request.plan_id
                 )
                 if planned_calories is None:
-                    planned_calories = sum((item.cost or 0) for item in plan_items)
+                    user = user_crud.get_user_by_id(db, request.user_id)
+                    weight_kg = user.weight if user and user.weight else None
+                    mets_svc = get_mets_service()
+                    planned_calories = sum(
+                        mets_svc.calculate_calories(
+                            item.place_type or "walking",
+                            weight_kg,
+                            item.duration or 0,
+                        )
+                        for item in plan_items
+                    )
                 if planned_duration is None:
                     planned_duration = sum((item.duration or 0) for item in plan_items)
 
