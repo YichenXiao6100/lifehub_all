@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,10 +22,91 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
+data class AllergenEvidenceItem(
+    val allergenCode: String,
+    val likelyParts: List<String>,
+    val relation: String,
+    val source: String,
+    val entry: String,
+    val ingredients: List<String> = emptyList(),
+    val hiddenNotes: String = "",
+    val summary: String
+)
+
+@Composable
+private fun AllergenEvidenceCard(
+    item: AllergenEvidenceItem,
+    warningStyle: Boolean,
+    onClick: (() -> Unit)? = null
+) {
+    val container = if (warningStyle) Color(0xFFFFF7F7) else Color(0xFFFFFBEB)
+    val border = if (warningStyle) Color(0xFFFECACA) else Color(0xFFFDE68A)
+    val titleColor = if (warningStyle) Color(0xFF7F1D1D) else Color(0xFF78350F)
+    val subColor = if (warningStyle) Color(0xFF991B1B) else Color(0xFF92400E)
+
+    Surface(
+        onClick = onClick ?: {},
+        shape = RoundedCornerShape(12.dp),
+        color = container,
+        border = androidx.compose.foundation.BorderStroke(1.dp, border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = getAllergenDisplayName(item.allergenCode),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (warningStyle) Color(0xFFFEE2E2) else Color(0xFFFEF3C7)
+                ) {
+                    Text(
+                        text = item.relation,
+                        fontSize = 10.sp,
+                        color = subColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "可疑部分：${item.likelyParts.joinToString("、").ifBlank { "未标注具体配料" }}",
+                fontSize = 11.sp,
+                color = subColor,
+                lineHeight = 16.sp
+            )
+            Text(
+                text = "来源：${item.source} · ${item.entry}",
+                fontSize = 11.sp,
+                color = Color(0xFF6B7280),
+                lineHeight = 16.sp
+            )
+            if (onClick != null) {
+                Text(
+                    text = "点击查看完整证据",
+                    fontSize = 10.sp,
+                    color = Color(0xFF2563EB)
+                )
+            }
+        }
+    }
+}
+
 /**
  * 过敏原预警弹窗组件
  * @param matchedAllergens 匹配到的用户过敏原列表
  * @param allergenReasoning AI推理的过敏原说明
+ * @param allergenEvidenceLines 过敏原依据来源
  * @param onDismiss 关闭弹窗回调
  * @param onConfirm 确认（仍要添加）回调
  */
@@ -29,9 +114,11 @@ import androidx.compose.ui.window.Dialog
 fun AllergenWarningDialog(
         matchedAllergens: List<String>,
         allergenReasoning: String?,
+        allergenEvidenceItems: List<AllergenEvidenceItem>,
         onDismiss: () -> Unit,
         onConfirm: () -> Unit
 ) {
+    var selectedEvidence by remember { mutableStateOf<AllergenEvidenceItem?>(null) }
     Dialog(onDismissRequest = onDismiss) {
         Card(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -133,6 +220,32 @@ fun AllergenWarningDialog(
                     }
                 }
 
+                if (allergenEvidenceItems.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF3F4F6)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "📌 依据来源",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF374151)
+                            )
+                            allergenEvidenceItems.take(4).forEach { item ->
+                                Spacer(modifier = Modifier.height(4.dp))
+                                AllergenEvidenceCard(
+                                    item = item,
+                                    warningStyle = true,
+                                    onClick = { selectedEvidence = item }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // 按钮区域
@@ -169,6 +282,30 @@ fun AllergenWarningDialog(
             }
         }
     }
+
+    selectedEvidence?.let { detail ->
+        AlertDialog(
+            onDismissRequest = { selectedEvidence = null },
+            confirmButton = {
+                TextButton(onClick = { selectedEvidence = null }) { Text("关闭") }
+            },
+            title = { Text("过敏原证据详情") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("过敏原：${getAllergenDisplayName(detail.allergenCode)}")
+                    Text("风险类型：${detail.relation}")
+                    Text("可疑部分：${detail.likelyParts.joinToString("、").ifBlank { "未标注" }}")
+                    Text("来源：${detail.source} · ${detail.entry}")
+                    if (detail.ingredients.isNotEmpty()) {
+                        Text("配料：${detail.ingredients.joinToString("、")}")
+                    }
+                    if (detail.hiddenNotes.isNotBlank()) {
+                        Text("隐性说明：${detail.hiddenNotes}")
+                    }
+                }
+            }
+        )
+    }
 }
 
 /**
@@ -196,16 +333,20 @@ fun AllergenTag(allergen: String) {
  * @param detectedAllergens 检测到的所有过敏原
  * @param matchedAllergens 匹配用户过敏原档案的过敏原
  * @param allergenReasoning AI推理说明
+ * @param allergenEvidenceLines 过敏原依据来源
  */
 @Composable
 fun AllergenHighlightSection(
         detectedAllergens: List<String>,
         matchedAllergens: List<String>,
-        allergenReasoning: String?
+        allergenReasoning: String?,
+        allergenEvidenceItems: List<AllergenEvidenceItem>
 ) {
     if (detectedAllergens.isEmpty()) return
 
     val hasWarning = matchedAllergens.isNotEmpty()
+    var selectedEvidence by remember { mutableStateOf<AllergenEvidenceItem?>(null) }
+    val evidenceByAllergen = allergenEvidenceItems.groupBy { it.allergenCode.lowercase() }
 
     Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -244,6 +385,10 @@ fun AllergenHighlightSection(
                 detectedAllergens.forEach { allergen ->
                     val isMatched = matchedAllergens.contains(allergen)
                     Surface(
+                            onClick = {
+                                    val candidates = evidenceByAllergen[allergen.lowercase()].orEmpty()
+                                    selectedEvidence = candidates.firstOrNull()
+                            },
                             shape = RoundedCornerShape(12.dp),
                             color = if (isMatched) Color(0xFFDC2626) else Color(0xFFD97706)
                     ) {
@@ -269,6 +414,25 @@ fun AllergenHighlightSection(
                 )
             }
 
+            if (allergenEvidenceItems.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                        text = "依据来源",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasWarning) Color(0xFF991B1B) else Color(0xFF92400E)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                allergenEvidenceItems.take(4).forEach { item ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    AllergenEvidenceCard(
+                            item = item,
+                            warningStyle = hasWarning,
+                            onClick = { selectedEvidence = item }
+                    )
+                }
+            }
+
             // 用户匹配警告
             if (hasWarning) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -280,6 +444,30 @@ fun AllergenHighlightSection(
                 )
             }
         }
+    }
+
+    selectedEvidence?.let { detail ->
+        AlertDialog(
+                onDismissRequest = { selectedEvidence = null },
+                confirmButton = {
+                        TextButton(onClick = { selectedEvidence = null }) { Text("关闭") }
+                },
+                title = { Text("过敏原证据详情") },
+                text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("过敏原：${getAllergenDisplayName(detail.allergenCode)}")
+                                Text("风险类型：${detail.relation}")
+                                Text("可疑部分：${detail.likelyParts.joinToString("、").ifBlank { "未标注" }}")
+                                Text("来源：${detail.source} · ${detail.entry}")
+                                if (detail.ingredients.isNotEmpty()) {
+                                        Text("配料：${detail.ingredients.joinToString("、")}")
+                                }
+                                if (detail.hiddenNotes.isNotBlank()) {
+                                        Text("隐性说明：${detail.hiddenNotes}")
+                                }
+                        }
+                }
+        )
     }
 }
 

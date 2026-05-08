@@ -21,11 +21,11 @@ val amapApiKey =
 val configuredBaseUrl =
     (project.findProperty("BASE_URL") as String?)
         ?: localProperties.getProperty("BASE_URL")
-        ?: "http://10.0.2.2:8000/"
+        ?: "http://127.0.0.1:8000/"
 
 // 清洗本地配置：允许用户在 local.properties 里误写引号，统一去掉。
 val sanitizedBaseUrl = configuredBaseUrl.trim().removeSurrounding("\"")
-val normalizedBaseUrl = sanitizedBaseUrl.ifBlank { "http://10.0.2.2:8000/" }
+val normalizedBaseUrl = sanitizedBaseUrl.ifBlank { "http://127.0.0.1:8000/" }
     .let { if (it.endsWith("/")) it else "$it/" }
 
 android {
@@ -44,7 +44,7 @@ android {
         // 高德地图Key支持从 local.properties 或 gradle.properties 注入：AMAP_API_KEY=你的Key
         manifestPlaceholders["AMAP_API_KEY"] = amapApiKey
 
-        // 从 local.properties 或 gradle.properties 读取 BASE_URL，未配置时默认走模拟器访问宿主机
+        // 从 local.properties 或 gradle.properties 读取 BASE_URL，未配置时默认走 USB 真机 adb reverse
         buildConfigField("String", "BASE_URL", "\"$normalizedBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

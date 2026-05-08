@@ -23,7 +23,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,8 +35,11 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
+import com.example.lifehub.data.BeforeMealData
+import com.example.lifehub.data.ConfirmDishWeightItem
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.navigation.Screen
+import com.example.lifehub.viewmodel.BeforeMealConfirmState
 import com.example.lifehub.viewmodel.BeforeMealUploadState
 import com.example.lifehub.viewmodel.FoodViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -67,9 +72,15 @@ fun BeforeMealCameraPage(navController: NavController) {
     var capturedImageUri by remember { mutableStateOf<Uri?>(null) }
     var showPreview by remember { mutableStateOf(false) }
     var isUploading by remember { mutableStateOf(false) }
+    var isConfirming by remember { mutableStateOf(false) }
+    var selectedMealStyle by remember { mutableStateOf("normal") }
+    var recognizedBeforeMealData by remember { mutableStateOf<BeforeMealData?>(null) }
+    var editedWeights by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var confirmError by remember { mutableStateOf<String?>(null) }
 
     // 上传状态
     val uploadState by foodViewModel.beforeMealUploadState.collectAsState()
+    val confirmState by foodViewModel.beforeMealConfirmState.collectAsState()
 
     // 相机控制器
     val cameraController = remember { BeforeMealCameraController(context) }
@@ -93,14 +104,37 @@ fun BeforeMealCameraPage(navController: NavController) {
         when (uploadState) {
             is BeforeMealUploadState.Success -> {
                 isUploading = false
-                // 上传成功，返回对比页面
-                navController.popBackStack()
+                val data = (uploadState as BeforeMealUploadState.Success).data
+                recognizedBeforeMealData = data
+                editedWeights = data.beforeFeatures?.dishes
+                    ?.associate { dish ->
+                        dish.name to ((dish.estimatedWeight ?: 100).toString())
+                    }
+                    ?: emptyMap()
             }
             is BeforeMealUploadState.Error -> {
                 isUploading = false
             }
             is BeforeMealUploadState.Loading -> {
                 isUploading = true
+            }
+            else -> {}
+        }
+    }
+
+    LaunchedEffect(confirmState) {
+        when (confirmState) {
+            is BeforeMealConfirmState.Success -> {
+                isConfirming = false
+                navController.popBackStack()
+            }
+            is BeforeMealConfirmState.Error -> {
+                isConfirming = false
+                confirmError = (confirmState as BeforeMealConfirmState.Error).message
+            }
+            is BeforeMealConfirmState.Loading -> {
+                isConfirming = true
+                confirmError = null
             }
             else -> {}
         }
@@ -120,17 +154,54 @@ fun BeforeMealCameraPage(navController: NavController) {
         BeforeMealImagePreviewScreen(
                 imageUri = capturedImageUri!!,
                 isUploading = isUploading,
+                isConfirming = isConfirming,
                 uploadError = (uploadState as? BeforeMealUploadState.Error)?.message,
+                confirmError = confirmError,
+                selectedMealStyle = selectedMealStyle,
+                recognizedData = recognizedBeforeMealData,
+                editedWeights = editedWeights,
+                onWeightChange = { dishName, value ->
+                    editedWeights = editedWeights.toMutableMap().apply { put(dishName, value) }
+                },
+                onMealStyleSelected = { selectedMealStyle = it },
                 onConfirm = {
-                    // 上传餐前图片
-                    if (userId != null) {
-                        foodViewModel.uploadBeforeMealImage(capturedImageUri!!, context, userId)
+                    if (recognizedBeforeMealData == null) {
+                        if (userId != null) {
+                            foodViewModel.uploadBeforeMealImage(
+                                    capturedImageUri!!,
+                                    context,
+                                    userId,
+                                    selectedMealStyle
+                            )
+                        }
+                    } else {
+                        val dishes = recognizedBeforeMealData?.beforeFeatures?.dishes
+                            ?.mapNotNull { dish ->
+                                val weightText = editedWeights[dish.name] ?: dish.estimatedWeight?.toString()
+                                val weight = weightText?.toDoubleOrNull()
+                                if (weight == null || weight <= 0.0) return@mapNotNull null
+                                ConfirmDishWeightItem(name = dish.name, estimatedWeight = weight)
+                            }
+                            ?: emptyList()
+                        if (dishes.isEmpty()) {
+                            confirmError = "请填写有效份量（克）后再确认"
+                            return@BeforeMealImagePreviewScreen
+                        }
+                        foodViewModel.confirmBeforeMealPortions(
+                            comparisonId = recognizedBeforeMealData!!.comparisonId,
+                            dishes = dishes,
+                            mealStyle = selectedMealStyle
+                        )
                     }
                 },
                 onRetake = {
                     showPreview = false
                     capturedImageUri = null
+                    recognizedBeforeMealData = null
+                    editedWeights = emptyMap()
+                    confirmError = null
                     foodViewModel.resetBeforeMealUploadState()
+                    foodViewModel.resetBeforeMealConfirmState()
                 },
                 onBack = {
                     navController.navigateUp()
@@ -575,7 +646,14 @@ private fun BeforeMealPermissionDeniedContent(
 private fun BeforeMealImagePreviewScreen(
         imageUri: Uri,
         isUploading: Boolean,
+        isConfirming: Boolean,
         uploadError: String?,
+        confirmError: String?,
+        selectedMealStyle: String,
+        recognizedData: BeforeMealData?,
+        editedWeights: Map<String, String>,
+        onWeightChange: (String, String) -> Unit,
+        onMealStyleSelected: (String) -> Unit,
         onConfirm: () -> Unit,
         onRetake: () -> Unit,
         onBack: () -> Unit
@@ -631,7 +709,7 @@ private fun BeforeMealImagePreviewScreen(
             )
 
             // 上传中遮罩
-            if (isUploading) {
+            if (isUploading || isConfirming) {
                 Box(
                         modifier = Modifier
                                 .fillMaxSize()
@@ -643,7 +721,7 @@ private fun BeforeMealImagePreviewScreen(
                         CircularProgressIndicator(color = VitalOrange)
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                                text = "AI正在分析...",
+                                text = if (isUploading) "AI正在识别份量..." else "正在保存确认结果...",
                                 color = Color.White,
                                 fontSize = 16.sp
                         )
@@ -682,6 +760,114 @@ private fun BeforeMealImagePreviewScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
+        Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = Color.White.copy(alpha = 0.08f)
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                        text = "口味油盐系数",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StyleOptionChip(
+                            label = "少油少盐",
+                            selected = selectedMealStyle == "light",
+                            onClick = { onMealStyleSelected("light") }
+                    )
+                    StyleOptionChip(
+                            label = "正常",
+                            selected = selectedMealStyle == "normal",
+                            onClick = { onMealStyleSelected("normal") }
+                    )
+                    StyleOptionChip(
+                            label = "重油重盐",
+                            selected = selectedMealStyle == "heavy",
+                            onClick = { onMealStyleSelected("heavy") }
+                    )
+                }
+            }
+        }
+
+        confirmError?.let { error ->
+            Surface(
+                    modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFEF4444).copy(alpha = 0.1f)
+            ) {
+                Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                            Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFEF4444),
+                            modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                            text = error,
+                            color = Color(0xFFEF4444),
+                            fontSize = 14.sp
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+
+        recognizedData?.beforeFeatures?.dishes?.takeIf { it.isNotEmpty() }?.let { dishes ->
+            Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White.copy(alpha = 0.08f)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "AI识别份量（可手动修改）",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    dishes.forEach { dish ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = dish.name,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedTextField(
+                                value = editedWeights[dish.name] ?: (dish.estimatedWeight ?: 100).toString(),
+                                onValueChange = { value ->
+                                    if (value.all { it.isDigit() || it == '.' }) {
+                                        onWeightChange(dish.name, value)
+                                    }
+                                },
+                                modifier = Modifier.width(120.dp),
+                                singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 13.sp),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                trailingIcon = { Text("g", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
         // 底部按钮
         Row(
                 modifier = Modifier
@@ -693,7 +879,7 @@ private fun BeforeMealImagePreviewScreen(
                     onClick = onRetake,
                     modifier = Modifier.weight(1f).height(52.dp),
                     shape = RoundedCornerShape(12.dp),
-                    enabled = !isUploading,
+                    enabled = !isUploading && !isConfirming,
                     colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = Color.White
                     )
@@ -707,13 +893,33 @@ private fun BeforeMealImagePreviewScreen(
                     onClick = onConfirm,
                     modifier = Modifier.weight(1f).height(52.dp),
                     shape = RoundedCornerShape(12.dp),
-                    enabled = !isUploading,
+                    enabled = !isUploading && !isConfirming,
                     colors = ButtonDefaults.buttonColors(containerColor = VitalOrange)
             ) {
                 Icon(Icons.Default.Check, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("确认上传")
+                Text(if (recognizedData == null) "识别份量" else "确认份量并继续")
             }
         }
+    }
+}
+
+@Composable
+private fun StyleOptionChip(
+        label: String,
+        selected: Boolean,
+        onClick: () -> Unit
+) {
+    Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (selected) VitalOrange else Color.White.copy(alpha = 0.16f),
+            modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+                text = label,
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
     }
 }

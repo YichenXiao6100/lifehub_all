@@ -148,13 +148,17 @@ fun MainNavigation() {
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
                                     onClick = {
-                                        // 顶层导航保留每个Tab自己的滚动和页面状态
+                                        // 使用确定性导航，避免restoreState把页面恢复到错误Tab
+                                        val isAlreadyOnTarget =
+                                            currentDestination?.hierarchy?.any { it.route == item.screen.route } == true
+                                        if (isAlreadyOnTarget) return@NavigationBarItem
+
                                         navController.navigate(item.screen.route) {
                                             popUpTo(Screen.Home.route) {
-                                                saveState = true
+                                                saveState = false
                                             }
                                             launchSingleTop = true
-                                            restoreState = true
+                                            restoreState = false
                                         }
                                     }
                                 )

@@ -269,6 +269,11 @@ class UserViewModel : ViewModel() {
         }
     }
 
+    /** 重置登录状态，避免旧Success/Error被重复消费导致误跳转 */
+    fun resetLoginState() {
+        _loginState.value = LoginState.Idle
+    }
+
     /** 注册 */
     fun register(nickname: String, password: String) {
         viewModelScope.launch {

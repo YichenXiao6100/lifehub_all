@@ -14,7 +14,8 @@ import retrofit2.converter.gson.GsonConverterFactory
 object RetrofitClient {
 
     private const val TAG = "RetrofitClient"
-    private const val FALLBACK_BASE_URL = "http://10.0.2.2:8000/"
+    // USB 真机调试默认走 adb reverse：手机 127.0.0.1 -> 电脑 8000
+    private const val FALLBACK_BASE_URL = "http://127.0.0.1:8000/"
 
     private val publicPaths = setOf(
         "/api/user/register",
@@ -30,8 +31,9 @@ object RetrofitClient {
 
     // 统一从 BuildConfig 读取后端地址，自动补齐末尾斜杠。
     // 示例：
-    // - 模拟器：http://10.0.2.2:8000/
-    // - 真机：  http://192.168.x.x:8000/
+    // - USB 真机（adb reverse）：http://127.0.0.1:8000/
+    // - 模拟器：                 http://10.0.2.2:8000/
+    // - 局域网真机：             http://192.168.x.x:8000/
     private val normalizedBaseUrl: String by lazy {
         val configured = BuildConfig.BASE_URL.trim().ifBlank { FALLBACK_BASE_URL }
         val normalized = configured.trimEnd('/') + "/"

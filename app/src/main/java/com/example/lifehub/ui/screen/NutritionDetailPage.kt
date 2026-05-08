@@ -27,7 +27,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.lifehub.data.UserSession
 import com.example.lifehub.data.CookingMethodItem
+import com.example.lifehub.data.CitationItem
 import com.example.lifehub.ui.components.AllergenHighlightSection
+import com.example.lifehub.ui.components.AllergenEvidenceItem
 import com.example.lifehub.ui.components.AllergenWarningDialog
 import com.example.lifehub.ui.components.CookingMethodComparisonSection
 import com.example.lifehub.ui.components.NutrientCustomDisplaySection
@@ -106,13 +108,34 @@ fun NutritionDetailPage(dishName: String, navController: NavController) {
                         if (dishItem.fat < 10) tags.add("低脂")
                         if (dishItem.calories < 200) tags.add("低卡")
 
-                        // 基于菜名检测过敏原（8大类标准过敏原 + 用户自定义过敏原）
-                        val detectedAllergens = detectAllergensFromDishName(
-                                dishItem.name, userAllergens
-                        )
-                        val allergenReasoning = if (detectedAllergens.isNotEmpty()) {
-                                "菜品“${dishItem.name}”可能含有过敏原成分：${detectedAllergens.joinToString("、") { com.example.lifehub.ui.components.getAllergenDisplayName(it) }}。请根据个人情况谨慎食用。"
-                        } else null
+                        // 过敏原来源优先级：后端图谱引用 > 菜名关键词兜底
+                        val allergensFromCitations =
+                                extractAllergensFromRecipeCitations(dishItem.recipeCitations.orEmpty())
+                        val fallbackAllergens = detectAllergensFromDishName(dishItem.name, userAllergens)
+                        val detectedAllergens =
+                                mergeAllergenCodes(allergensFromCitations, fallbackAllergens)
+                        val allergenEvidenceItems =
+                                buildAllergenEvidenceItems(
+                                        dishName = dishItem.name,
+                                        detectedAllergens = detectedAllergens,
+                                        recipeCitations = dishItem.recipeCitations.orEmpty()
+                                )
+                        val allergenReasoning =
+                                if (detectedAllergens.isNotEmpty()) {
+                                        if (allergensFromCitations.isNotEmpty()) {
+                                                "菜品“${dishItem.name}”的过敏原已结合菜谱图谱引用进行识别：${
+                                                        detectedAllergens.joinToString("、") {
+                                                                com.example.lifehub.ui.components.getAllergenDisplayName(it)
+                                                        }
+                                                }。请根据个人情况谨慎食用。"
+                                        } else {
+                                                "菜品“${dishItem.name}”可能含有过敏原成分：${
+                                                        detectedAllergens.joinToString("、") {
+                                                                com.example.lifehub.ui.components.getAllergenDisplayName(it)
+                                                        }
+                                                }。请根据个人情况谨慎食用。"
+                                        }
+                                } else null
 
                         NutritionData(
                                 name = dishItem.name,
@@ -124,8 +147,11 @@ fun NutritionDetailPage(dishName: String, navController: NavController) {
                                 isRecommended = dishItem.isRecommended,
                                 tags = tags,
                                 aiReason = dishItem.reason ?: "暂无推荐理由",
+                                citations = dishItem.citations ?: emptyList(),
+                                recipeCitations = dishItem.recipeCitations ?: emptyList(),
                                 allergens = detectedAllergens,
                                 allergenReasoning = allergenReasoning,
+                                allergenEvidenceItems = allergenEvidenceItems,
                                 cookingMethodComparisons = dishItem.cookingMethodComparisons
                         )
                 } else {
@@ -140,8 +166,11 @@ fun NutritionDetailPage(dishName: String, navController: NavController) {
                                 isRecommended = false,
                                 tags = emptyList(),
                                 aiReason = "正在加载数据...",
+                                citations = emptyList(),
+                                recipeCitations = emptyList(),
                                 allergens = emptyList(),
-                                allergenReasoning = null
+                                allergenReasoning = null,
+                                allergenEvidenceItems = emptyList()
                         )
                 }
 
@@ -320,13 +349,30 @@ fun NutritionDetailPage(dishName: String, navController: NavController) {
                                 }
                         }
 
+                        if (nutritionData.citations.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                CitationSection(
+                                        title = "营养数据来源",
+                                        citations = nutritionData.citations
+                                )
+                        }
+
+                        if (nutritionData.recipeCitations.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                CitationSection(
+                                        title = "菜谱图谱来源",
+                                        citations = nutritionData.recipeCitations
+                                )
+                        }
+
                         // 过敏原高亮展示区域
                         if (nutritionData.allergens.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(16.dp))
                                 AllergenHighlightSection(
                                         detectedAllergens = nutritionData.allergens,
                                         matchedAllergens = matchedAllergens,
-                                        allergenReasoning = nutritionData.allergenReasoning
+                                        allergenReasoning = nutritionData.allergenReasoning,
+                                        allergenEvidenceItems = nutritionData.allergenEvidenceItems
                                 )
                         }
 
@@ -458,6 +504,7 @@ fun NutritionDetailPage(dishName: String, navController: NavController) {
                                         com.example.lifehub.ui.components.getAllergenDisplayName(it) 
                                 },
                                 allergenReasoning = nutritionData.allergenReasoning,
+                                allergenEvidenceItems = nutritionData.allergenEvidenceItems,
                                 onDismiss = { showAllergenWarning = false },
                                 onConfirm = {
                                         showAllergenWarning = false
@@ -513,6 +560,46 @@ fun NutritionItem(label: String, value: String, color: Color) {
         }
 }
 
+@Composable
+fun CitationSection(title: String, citations: List<CitationItem>) {
+        Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                                text = title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF374151)
+                        )
+                        citations.take(3).forEach { item ->
+                                val line = buildString {
+                                        append(item.source ?: "未知来源")
+                                        val entry = item.entry ?: ""
+                                        if (entry.isNotBlank()) {
+                                                append(" · ")
+                                                append(entry)
+                                        }
+                                        item.distance?.let {
+                                                append(" (相似度距离 ")
+                                                append(String.format("%.2f", it))
+                                                append(")")
+                                        }
+                                }
+                                Text(
+                                        text = line,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF6B7280),
+                                        lineHeight = 18.sp
+                                )
+                        }
+                }
+        }
+}
+
 /**
  * 基于菜品名称检测潜在过敏原
  * 匹配8大类标准过敏原关键词 + 用户自定义过敏原
@@ -554,6 +641,142 @@ fun detectAllergensFromDishName(dishName: String, userAllergens: List<String>): 
         return detected.toList()
 }
 
+/** 从菜谱图谱 citations 中提取过敏原代码 */
+fun extractAllergensFromRecipeCitations(citations: List<CitationItem>): List<String> {
+        val codes = mutableListOf<String>()
+        for (item in citations) {
+                item.allergenCodes.orEmpty().forEach { code ->
+                        if (code.isNotBlank()) {
+                                codes.add(code.trim().lowercase())
+                        }
+                }
+        }
+        return codes.distinct()
+}
+
+/** 合并过敏原代码：后端图谱优先，同时保留菜名兜底结果 */
+fun mergeAllergenCodes(primaryCodes: List<String>, fallbackCodes: List<String>): List<String> {
+        val merged = LinkedHashSet<String>()
+        primaryCodes.forEach { if (it.isNotBlank()) merged.add(it.trim().lowercase()) }
+        fallbackCodes.forEach { if (it.isNotBlank()) merged.add(it.trim().lowercase()) }
+        return merged.toList()
+}
+
+/** 构建前端可读的过敏原依据说明 */
+fun buildAllergenEvidenceItems(
+        dishName: String,
+        detectedAllergens: List<String>,
+        recipeCitations: List<CitationItem>
+): List<AllergenEvidenceItem> {
+        if (detectedAllergens.isEmpty()) return emptyList()
+
+        val evidence = mutableListOf<AllergenEvidenceItem>()
+        val normalizedDetected = detectedAllergens.map { it.trim().lowercase() }.toSet()
+
+        recipeCitations.forEach { citation ->
+                val citationCodes =
+                        citation.allergenCodes.orEmpty()
+                                .map { it.trim().lowercase() }
+                                .filter { normalizedDetected.contains(it) }
+                if (citationCodes.isEmpty()) return@forEach
+
+                val sourceText = citation.source?.takeIf { it.isNotBlank() } ?: "菜谱图谱"
+                val entryText = citation.entry?.takeIf { it.isNotBlank() } ?: dishName
+                val ingredients = citation.ingredients.orEmpty()
+                val hiddenNotes = citation.hiddenAllergenNotes.orEmpty()
+                val directCodes = citation.directAllergenCodes.orEmpty().map { it.trim().lowercase() }.toSet()
+                val hiddenCodes = citation.hiddenAllergenCodes.orEmpty().map { it.trim().lowercase() }.toSet()
+
+                citationCodes.forEach { code ->
+                        val hintParts = inferAllergenLikelyParts(code, ingredients, hiddenNotes)
+                        val relation =
+                                when {
+                                        hiddenCodes.contains(code) -> "隐性风险"
+                                        directCodes.contains(code) -> "直接配料"
+                                        else -> "疑似相关"
+                                }
+                        val hintText = if (hintParts.isNotEmpty()) hintParts.joinToString("、") else "未标注具体配料"
+                        evidence.add(
+                                AllergenEvidenceItem(
+                                        allergenCode = code,
+                                        likelyParts = hintParts,
+                                        relation = relation,
+                                        source = sourceText,
+                                        entry = entryText,
+                                        ingredients = ingredients,
+                                        hiddenNotes = hiddenNotes,
+                                        summary = "${com.example.lifehub.ui.components.getAllergenDisplayName(code)}：可能来自「$hintText」($relation)，依据：$sourceText · $entryText"
+                                )
+                        )
+                }
+        }
+
+        if (evidence.isEmpty()) {
+                detectedAllergens.forEach { code ->
+                        val fallbackHints = inferAllergenLikelyParts(code, emptyList(), "")
+                        val hintText = if (fallbackHints.isNotEmpty()) fallbackHints.joinToString("、") else "菜名关键词"
+                        evidence.add(
+                                AllergenEvidenceItem(
+                                        allergenCode = code,
+                                        likelyParts = fallbackHints,
+                                        relation = "关键词推断",
+                                        source = "前端规则推断",
+                                        entry = dishName,
+                                        ingredients = emptyList(),
+                                        hiddenNotes = "",
+                                        summary = "${com.example.lifehub.ui.components.getAllergenDisplayName(code)}：可能来自「$hintText」，当前为关键词推断（暂无图谱命中证据）"
+                                )
+                        )
+                }
+        }
+
+        return evidence.distinctBy { "${it.allergenCode}|${it.source}|${it.entry}|${it.relation}" }
+}
+
+/** 根据过敏原代码在配料/隐性说明中推断更具体的风险部位（如面衣、酱油、面粉等） */
+fun inferAllergenLikelyParts(
+        allergenCode: String,
+        ingredients: List<String>,
+        hiddenNotes: String
+): List<String> {
+        val code = allergenCode.trim().lowercase()
+        val keywordMap =
+                mapOf(
+                        "milk" to listOf("牛奶", "奶油", "黄油", "芝士", "奶酪", "奶粉"),
+                        "egg" to listOf("鸡蛋", "蛋液", "蛋黄", "蛋白"),
+                        "fish" to listOf("鱼", "鱼片", "鱼露"),
+                        "shellfish" to listOf("虾", "蟹", "贝", "蚝", "海鲜"),
+                        "peanut" to listOf("花生", "花生碎", "花生酱", "花生油"),
+                        "tree_nut" to listOf("核桃", "杏仁", "腰果", "榛子", "坚果"),
+                        "wheat" to listOf("面粉", "小麦", "面条", "面衣", "面包糠", "挂糊", "饺子皮", "馄饨皮", "面筋", "麦"),
+                        "soy" to listOf("豆腐", "黄豆", "大豆", "豆浆", "豆瓣", "酱油", "味噌", "豆豉")
+                )
+
+        val candidates = keywordMap[code].orEmpty()
+        val matched = LinkedHashSet<String>()
+        ingredients.forEach { ingredient ->
+                if (candidates.any { key -> ingredient.contains(key, ignoreCase = true) }) {
+                        matched.add(ingredient)
+                }
+        }
+        if (matched.isNotEmpty()) return matched.toList()
+
+        if (hiddenNotes.isNotBlank()) {
+                val notesMatched = candidates.filter { hiddenNotes.contains(it, ignoreCase = true) }
+                if (notesMatched.isNotEmpty()) return notesMatched
+                return listOf(hiddenNotes.take(24))
+        }
+
+        // 无具体配料时给出通用可疑部位提示
+        return when (code) {
+                "wheat" -> listOf("面衣/面粉类辅料", "含麦调味料")
+                "soy" -> listOf("酱油/豆制品调味")
+                "milk" -> listOf("奶制品辅料")
+                "egg" -> listOf("蛋液/裹浆")
+                else -> emptyList()
+        }
+}
+
 /** 营养数据类 */
 data class NutritionData(
         val name: String,
@@ -565,7 +788,10 @@ data class NutritionData(
         val isRecommended: Boolean,
         val tags: List<String>,
         val aiReason: String,
+        val citations: List<CitationItem> = emptyList(),
+        val recipeCitations: List<CitationItem> = emptyList(),
         val allergens: List<String> = emptyList(),
         val allergenReasoning: String? = null,
+        val allergenEvidenceItems: List<AllergenEvidenceItem> = emptyList(),
         val cookingMethodComparisons: List<CookingMethodItem>? = null
 )

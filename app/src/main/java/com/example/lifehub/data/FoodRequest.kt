@@ -21,8 +21,11 @@ data class DishItem(
         @SerializedName("protein") val protein: Double,
         @SerializedName("fat") val fat: Double,
         @SerializedName("carbs") val carbs: Double,
+        @SerializedName("citations") val citations: List<CitationItem>? = null,
+        @SerializedName("recipe_citations") val recipeCitations: List<CitationItem>? = null,
         @SerializedName("isRecommended") val isRecommended: Boolean,
         @SerializedName("reason") val reason: String?,
         // Phase 50: 烹饪方式热量差异对比
+        @SerializedName("cooking_method_comparisons")
         val cookingMethodComparisons: List<CookingMethodItem>? = null
 )

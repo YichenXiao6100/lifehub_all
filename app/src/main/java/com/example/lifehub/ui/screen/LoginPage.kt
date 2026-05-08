@@ -57,6 +57,11 @@ fun LoginPage(
         // 观察登录状态
         val loginState by viewModel.loginState.collectAsState()
 
+        // 进入登录页先清空旧状态，避免历史 Success 被重复消费导致误跳转到“我的”
+        LaunchedEffect(Unit) {
+                viewModel.resetLoginState()
+        }
+
         // 处理登录成功
         LaunchedEffect(loginState) {
                 when (val state = loginState) {
@@ -70,6 +75,7 @@ fun LoginPage(
                                 isLoading = false
                                 AppMessageCenter.success("登录成功")
                                 onLoginSuccess(state.userId)
+                                viewModel.resetLoginState()
                         }
                         is LoginState.Error -> {
                                 val friendlyMessage = when {
@@ -80,6 +86,7 @@ fun LoginPage(
                                 errorMessage = friendlyMessage
                                 AppMessageCenter.error(friendlyMessage)
                                 isLoading = false
+                                viewModel.resetLoginState()
                         }
                         is LoginState.Loading -> {
                                 isLoading = true

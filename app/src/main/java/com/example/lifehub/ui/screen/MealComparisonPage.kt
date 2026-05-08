@@ -33,6 +33,7 @@ import com.example.lifehub.ui.components.MealComparisonResult
 import com.example.lifehub.viewmodel.AfterMealUploadState
 import com.example.lifehub.viewmodel.BeforeMealUploadState
 import com.example.lifehub.viewmodel.FoodViewModel
+import com.example.lifehub.viewmodel.SaveMealComparisonState
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 
@@ -58,6 +59,7 @@ fun MealComparisonPage(navController: NavController) {
     val beforeMealState by foodViewModel.beforeMealUploadState.collectAsState()
     val afterMealState by foodViewModel.afterMealUploadState.collectAsState()
     val comparisonRecord by foodViewModel.currentComparisonRecord.collectAsState()
+    val saveMealComparisonState by foodViewModel.saveMealComparisonState.collectAsState()
 
     // 检查用户登录状态
     val userId = try {
@@ -130,6 +132,8 @@ fun MealComparisonPage(navController: NavController) {
                             beforeLocalUri = comparisonRecord?.beforeLocalUri,
                             afterLocalUri = comparisonRecord?.afterLocalUri,
                             beforeFeatures = comparisonRecord?.beforeFeatures,
+                            isSavingRecord = saveMealComparisonState is SaveMealComparisonState.Loading,
+                            isRecordSaved = saveMealComparisonState is SaveMealComparisonState.Success,
                             onRatioAdjusted = { /* 可选：保存用户调整的比例 */ },
                             onSaveRecord = { comparisonId, adjustedRatio ->
                                 // POST 请求：保存调整后的比例到后端

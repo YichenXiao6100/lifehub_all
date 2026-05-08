@@ -277,7 +277,14 @@ interface ApiService {
         @POST("/api/food/meal/before")
         suspend fun uploadBeforeMealImage(
                 @Part image: MultipartBody.Part,
-                @Part("user_id") userId: okhttp3.RequestBody
+                @Part("user_id") userId: okhttp3.RequestBody,
+                @Part("meal_style") mealStyle: okhttp3.RequestBody
+        ): BeforeMealResponse
+
+        @POST("/api/food/meal/before/{comparison_id}/confirm")
+        suspend fun confirmBeforeMealPortions(
+                @Path("comparison_id") comparisonId: Int,
+                @Body request: ConfirmBeforeMealRequest
         ): BeforeMealResponse
 
         /**

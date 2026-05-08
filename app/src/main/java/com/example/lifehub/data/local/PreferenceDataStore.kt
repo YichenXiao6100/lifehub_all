@@ -74,7 +74,7 @@ class PreferenceDataStore(private val context: Context) {
         const val NICKNAME = "健康达人"
         const val TRAVEL_PREFERENCE = "walking"
         const val DAILY_BUDGET = 0
-        const val BASE_URL = "http://10.0.2.2:8000"
+        const val BASE_URL = "http://127.0.0.1:8000"
         const val LAST_SYNC_TIME = 0L
         const val OFFLINE_MODE_ENABLED = false
         const val NOTIFICATION_ENABLED = true

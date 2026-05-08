@@ -12,6 +12,8 @@ import com.example.lifehub.ai.OcrServiceState
 import com.example.lifehub.data.AddDietRecordRequest
 import com.example.lifehub.data.AfterMealData
 import com.example.lifehub.data.BeforeMealData
+import com.example.lifehub.data.ConfirmBeforeMealRequest
+import com.example.lifehub.data.ConfirmDishWeightItem
 import com.example.lifehub.data.DietRecord
 import com.example.lifehub.data.DishItem
 import com.example.lifehub.data.FoodData
@@ -105,6 +107,14 @@ sealed class BeforeMealUploadState {
     data class Error(val message: String) : BeforeMealUploadState()
 }
 
+/** 餐前份量确认UI状态 */
+sealed class BeforeMealConfirmState {
+    object Idle : BeforeMealConfirmState()
+    object Loading : BeforeMealConfirmState()
+    data class Success(val data: BeforeMealData) : BeforeMealConfirmState()
+    data class Error(val message: String) : BeforeMealConfirmState()
+}
+
 /** 餐后图片上传UI状态 */
 sealed class AfterMealUploadState {
     object Idle : AfterMealUploadState()
@@ -135,6 +145,14 @@ sealed class MealComparisonDetailState {
     object Loading : MealComparisonDetailState()
     data class Success(val item: MealComparisonHistoryItem) : MealComparisonDetailState()
     data class Error(val message: String) : MealComparisonDetailState()
+}
+
+/** 保存对比记录UI状态（用于防重复提交） */
+sealed class SaveMealComparisonState {
+    object Idle : SaveMealComparisonState()
+    object Loading : SaveMealComparisonState()
+    data class Success(val message: String) : SaveMealComparisonState()
+    data class Error(val message: String) : SaveMealComparisonState()
 }
 
 /** 菜品查询ViewModel */
@@ -210,6 +228,9 @@ class FoodViewModel : ViewModel() {
     private val _afterMealUploadState = MutableStateFlow<AfterMealUploadState>(AfterMealUploadState.Idle)
     val afterMealUploadState: StateFlow<AfterMealUploadState> = _afterMealUploadState.asStateFlow()
 
+    private val _beforeMealConfirmState = MutableStateFlow<BeforeMealConfirmState>(BeforeMealConfirmState.Idle)
+    val beforeMealConfirmState: StateFlow<BeforeMealConfirmState> = _beforeMealConfirmState.asStateFlow()
+
     private val _currentComparisonRecord = MutableStateFlow<MealComparisonRecord?>(null)
     val currentComparisonRecord: StateFlow<MealComparisonRecord?> = _currentComparisonRecord.asStateFlow()
 
@@ -223,6 +244,9 @@ class FoodViewModel : ViewModel() {
 
     private val _mealComparisonDetailState = MutableStateFlow<MealComparisonDetailState>(MealComparisonDetailState.Idle)
     val mealComparisonDetailState: StateFlow<MealComparisonDetailState> = _mealComparisonDetailState.asStateFlow()
+
+    private val _saveMealComparisonState = MutableStateFlow<SaveMealComparisonState>(SaveMealComparisonState.Idle)
+    val saveMealComparisonState: StateFlow<SaveMealComparisonState> = _saveMealComparisonState.asStateFlow()
 
     /** 端侧OCR服务实例（懒初始化） */
     private var ocrService: OcrService? = null
@@ -372,6 +396,8 @@ class FoodViewModel : ViewModel() {
                                 protein = response.data.protein,
                                 fat = response.data.fat,
                                 carbs = response.data.carbs,
+                                citations = response.data.citations,
+                                recipeCitations = response.data.recipeCitations,
                                 isRecommended = true,
                                 reason = response.data.recommendation,
                                 cookingMethodComparisons = response.data.cookingMethodComparisons
@@ -837,7 +863,12 @@ class FoodViewModel : ViewModel() {
      * @param context Android Context（用于读取文件）
      * @param userId 用户ID
      */
-    fun uploadBeforeMealImage(imageUri: Uri, context: android.content.Context, userId: Int) {
+    fun uploadBeforeMealImage(
+        imageUri: Uri,
+        context: android.content.Context,
+        userId: Int,
+        mealStyle: String = "normal"
+    ) {
         viewModelScope.launch {
             _beforeMealUploadState.value = BeforeMealUploadState.Loading
 
@@ -849,9 +880,11 @@ class FoodViewModel : ViewModel() {
                         }
 
                 val userIdBody = userId.toString().toRequestBody("text/plain".toMediaTypeOrNull())
-                val response = RetrofitClient.apiService.uploadBeforeMealImage(imagePart, userIdBody)
+                val mealStyleBody = mealStyle.toRequestBody("text/plain".toMediaTypeOrNull())
+                val response = RetrofitClient.apiService.uploadBeforeMealImage(imagePart, userIdBody, mealStyleBody)
 
                 if (response.code == 200 && response.data != null) {
+                    _saveMealComparisonState.value = SaveMealComparisonState.Idle
                     _beforeMealUploadState.value = BeforeMealUploadState.Success(response.data)
                     // 保存当前对比记录
                     _currentComparisonRecord.value = MealComparisonRecord(
@@ -900,6 +933,7 @@ class FoodViewModel : ViewModel() {
                 val response = RetrofitClient.apiService.uploadAfterMealImage(comparisonId, imagePart)
 
                 if (response.code == 200 && response.data != null) {
+                    _saveMealComparisonState.value = SaveMealComparisonState.Idle
                     _afterMealUploadState.value = AfterMealUploadState.Success(response.data)
                     // 更新当前对比记录
                     _currentComparisonRecord.value = _currentComparisonRecord.value?.copy(
@@ -934,16 +968,58 @@ class FoodViewModel : ViewModel() {
         _beforeMealUploadState.value = BeforeMealUploadState.Idle
     }
 
+    /** 提交用户编辑后的餐前份量并重算 */
+    fun confirmBeforeMealPortions(
+        comparisonId: Int,
+        dishes: List<ConfirmDishWeightItem>,
+        mealStyle: String = "normal"
+    ) {
+        viewModelScope.launch {
+            _beforeMealConfirmState.value = BeforeMealConfirmState.Loading
+            try {
+                val request = ConfirmBeforeMealRequest(dishes = dishes, mealStyle = mealStyle)
+                val response = RetrofitClient.apiService.confirmBeforeMealPortions(comparisonId, request)
+                if (response.code == 200 && response.data != null) {
+                    _beforeMealConfirmState.value = BeforeMealConfirmState.Success(response.data)
+                    _currentComparisonRecord.value = _currentComparisonRecord.value?.copy(
+                        beforeFeatures = response.data.beforeFeatures,
+                        originalCalories = response.data.beforeFeatures?.totalEstimatedCalories,
+                        status = response.data.status ?: "pending_after"
+                    )
+                } else {
+                    _beforeMealConfirmState.value = BeforeMealConfirmState.Error(
+                        response.message ?: "餐前份量确认失败"
+                    )
+                }
+            } catch (e: Exception) {
+                _beforeMealConfirmState.value = BeforeMealConfirmState.Error(
+                    when {
+                        e.message?.contains("Unable to resolve host") == true ->
+                            "网络连接失败，请检查后端服务是否启动"
+                        e.message?.contains("timeout") == true -> "请求超时，请稍后重试"
+                        else -> "确认失败：${e.message ?: "未知错误"}"
+                    }
+                )
+            }
+        }
+    }
+
     /** 重置餐后上传状态 */
     fun resetAfterMealUploadState() {
         _afterMealUploadState.value = AfterMealUploadState.Idle
     }
 
+    fun resetBeforeMealConfirmState() {
+        _beforeMealConfirmState.value = BeforeMealConfirmState.Idle
+    }
+
     /** 重置所有餐前餐后对比状态 */
     fun resetMealComparisonState() {
         _beforeMealUploadState.value = BeforeMealUploadState.Idle
+        _beforeMealConfirmState.value = BeforeMealConfirmState.Idle
         _afterMealUploadState.value = AfterMealUploadState.Idle
         _currentComparisonRecord.value = null
+        _saveMealComparisonState.value = SaveMealComparisonState.Idle
     }
 
     /** 获取历史对比记录列表 */
@@ -1008,7 +1084,11 @@ class FoodViewModel : ViewModel() {
      * @param adjustedRatio 调整后的消耗比例
      */
     fun saveMealComparison(comparisonId: Int, adjustedRatio: Double) {
+        if (_saveMealComparisonState.value is SaveMealComparisonState.Loading) {
+            return
+        }
         viewModelScope.launch {
+            _saveMealComparisonState.value = SaveMealComparisonState.Loading
             try {
                 val request = com.example.lifehub.data.SaveMealComparisonRequest(
                     comparisonId = comparisonId,
@@ -1026,14 +1106,27 @@ class FoodViewModel : ViewModel() {
                         consumptionRatio = adjustedRatio,
                         status = "saved"
                     )
+                    _saveMealComparisonState.value = SaveMealComparisonState.Success(
+                        response.message ?: "保存成功"
+                    )
                 } else {
                     Log.e(TAG, "保存失败: ${response.message}")
+                    _saveMealComparisonState.value = SaveMealComparisonState.Error(
+                        response.message ?: "保存失败"
+                    )
                 }
             } catch (e: Exception) {
                 Log.e(
                     TAG, "保存对比结果失败: ${e.message}", e
                 )
+                _saveMealComparisonState.value = SaveMealComparisonState.Error(
+                    e.message ?: "保存失败"
+                )
             }
         }
+    }
+
+    fun resetSaveMealComparisonState() {
+        _saveMealComparisonState.value = SaveMealComparisonState.Idle
     }
 }

@@ -162,7 +162,7 @@ fun CameraPage(navController: NavController) {
                                         modifier = Modifier.weight(1f),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                        Text("AI拍照识别菜单", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                        Text("拍照识别菜品", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
 
                                 }
 
@@ -282,18 +282,7 @@ fun CameraPage(navController: NavController) {
                                 Icon(Icons.Default.CameraAlt, contentDescription = "拍照", tint = Color.White, modifier = Modifier.size(32.dp))
                         }
 
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                        modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center
-                                ) {
-                                        Icon(Icons.Default.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                                }
-                                Text("识别模式", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
-                        }
+                        Spacer(modifier = Modifier.size(42.dp))
                 }
 
                 // 识别结果区域
@@ -359,6 +348,14 @@ fun CameraPage(navController: NavController) {
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                        text = "说明：热量与三大营养素为每100g估算值",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF9CA3AF)
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
 
                                 val resultContentModifier =
                                         Modifier.fillMaxWidth().heightIn(min = 120.dp)
@@ -1016,7 +1013,7 @@ fun DishItemCard(dish: DishItem, onClick: () -> Unit) {
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
-                                                text = "${dish.calories.toInt()}kcal",
+                                                text = "${dish.calories.toInt()}kcal/100g",
                                                 fontSize = 10.sp,
                                                 color = Color(0xFF9CA3AF)
                                         )

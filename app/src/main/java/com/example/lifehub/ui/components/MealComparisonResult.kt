@@ -40,6 +40,8 @@ fun MealComparisonResult(
     beforeLocalUri: String? = null,
     afterLocalUri: String? = null,
     beforeFeatures: MealFeatures? = null,
+    isSavingRecord: Boolean = false,
+    isRecordSaved: Boolean = false,
     onRatioAdjusted: ((Double) -> Unit)? = null,
     onSaveRecord: ((Int, Double) -> Unit)? = null,
     onNewComparison: (() -> Unit)? = null
@@ -121,6 +123,8 @@ fun MealComparisonResult(
         ActionButtons(
             comparisonId = afterMealData.comparisonId,
             adjustedRatio = adjustedRatio,
+            isSavingRecord = isSavingRecord,
+            isRecordSaved = isRecordSaved,
             onSaveRecord = onSaveRecord,
             onNewComparison = onNewComparison
         )
@@ -669,6 +673,8 @@ private fun AnalysisCard(analysis: String) {
 private fun ActionButtons(
     comparisonId: Int,
     adjustedRatio: Double,
+    isSavingRecord: Boolean,
+    isRecordSaved: Boolean,
     onSaveRecord: ((Int, Double) -> Unit)?,
     onNewComparison: (() -> Unit)?
 ) {
@@ -681,13 +687,23 @@ private fun ActionButtons(
                 // POST 请求保存对比结果到后端
                 onSaveRecord?.invoke(comparisonId, adjustedRatio)
             },
+            enabled = !isSavingRecord && !isRecordSaved,
             modifier = Modifier.weight(1f).height(52.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
         ) {
-            Icon(Icons.Default.Save, contentDescription = null)
+            Icon(
+                if (isRecordSaved) Icons.Default.CheckCircle else Icons.Default.Save,
+                contentDescription = null
+            )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("添加饮食记录")
+            Text(
+                when {
+                    isSavingRecord -> "保存中..."
+                    isRecordSaved -> "已添加"
+                    else -> "添加饮食记录"
+                }
+            )
         }
 
         if (onNewComparison != null) {

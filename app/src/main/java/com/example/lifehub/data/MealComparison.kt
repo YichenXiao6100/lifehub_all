@@ -22,6 +22,16 @@ data class BeforeMealData(
     @SerializedName("status") val status: String?
 )
 
+data class ConfirmDishWeightItem(
+    @SerializedName("name") val name: String,
+    @SerializedName("estimated_weight") val estimatedWeight: Double
+)
+
+data class ConfirmBeforeMealRequest(
+    @SerializedName("dishes") val dishes: List<ConfirmDishWeightItem>,
+    @SerializedName("meal_style") val mealStyle: String = "normal"
+)
+
 /** 餐后图片上传响应 */
 data class AfterMealResponse(
     @SerializedName("code") val code: Int,
@@ -53,7 +63,16 @@ data class MealFeatures(
     @SerializedName("total_estimated_calories") val totalEstimatedCalories: Double?,
     @SerializedName("total_estimated_protein") val totalEstimatedProtein: Double?,
     @SerializedName("total_estimated_fat") val totalEstimatedFat: Double?,
-    @SerializedName("total_estimated_carbs") val totalEstimatedCarbs: Double?
+    @SerializedName("total_estimated_carbs") val totalEstimatedCarbs: Double?,
+    @SerializedName("calorie_estimation_strategy") val calorieEstimationStrategy: String? = null,
+    @SerializedName("calorie_adjustment") val calorieAdjustment: CalorieAdjustment? = null
+)
+
+data class CalorieAdjustment(
+    @SerializedName("meal_style") val mealStyle: String?,
+    @SerializedName("coefficient") val coefficient: Double?,
+    @SerializedName("calories_before_adjustment") val caloriesBeforeAdjustment: Double?,
+    @SerializedName("calories_after_adjustment") val caloriesAfterAdjustment: Double?
 )
 
 /** 单个菜品特征 */
