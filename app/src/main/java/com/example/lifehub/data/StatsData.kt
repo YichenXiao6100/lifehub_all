@@ -16,6 +16,8 @@ data class DailyCalorieStats(
     @SerializedName("burn_calories") val burnCalories: Double = 0.0,
     @SerializedName("exercise_count") val exerciseCount: Int = 0,
     @SerializedName("exercise_duration") val exerciseDuration: Int = 0,
+    @SerializedName("planned_exercise_item_count") val plannedExerciseItemCount: Int = 0,
+    @SerializedName("planned_exercise_duration_minutes") val plannedExerciseDurationMinutes: Int = 0,
     @SerializedName("net_calories") val netCalories: Double = 0.0,
     @SerializedName("meal_breakdown") val mealBreakdown: Map<String, Double>? = null
 )

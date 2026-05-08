@@ -258,7 +258,7 @@ private fun DailySection(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "摄入 ${data.intakeCalories.toInt()} · 消耗 ${data.burnCalories.toInt()}",
+                        text = "摄入 ${data.intakeCalories.toInt()} · 实际消耗 ${data.burnCalories.toInt()}",
                         color = Color.White.copy(alpha = 0.9f),
                         fontSize = 13.sp
                     )
@@ -270,7 +270,7 @@ private fun DailySection(
             KpiRow(
                 leftTitle = "餐次",
                 leftValue = "${data.mealCount}",
-                rightTitle = "运动时长",
+                rightTitle = "实际运动时长",
                 rightValue = "${data.exerciseDuration} 分钟"
             )
 
@@ -334,7 +334,7 @@ private fun WeeklySection(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "活跃天数 ${data.activeDays} 天 · 运动 ${data.totalExercises} 次",
+                        text = "摄入/实际消耗 · 活跃 ${data.activeDays} 天 · 运动打卡 ${data.totalExercises} 次",
                         color = Color.White.copy(alpha = 0.9f),
                         fontSize = 13.sp
                     )
@@ -346,7 +346,7 @@ private fun WeeklySection(
             KpiRow(
                 leftTitle = "日均摄入",
                 leftValue = "${data.avgIntake.toInt()} 千卡",
-                rightTitle = "日均消耗",
+                rightTitle = "日均实际消耗",
                 rightValue = "${data.avgBurn.toInt()} 千卡"
             )
 
