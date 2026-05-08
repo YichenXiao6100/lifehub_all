@@ -127,7 +127,7 @@ class NutritionRAGService:
             for doc, score in docs_and_scores
         ]
 
-    def get_nutrition_context(self, food_name: str, top_k: int = 3, max_distance: float = 1.5) -> str:
+    def get_nutrition_context(self, food_name: str, top_k: int = 3, max_distance: float = 0.4) -> str:
         results = [r for r in self.search_nutrition(food_name, top_k=top_k) if r.get("distance", float("inf")) <= max_distance]
         if not results:
             return ""
@@ -151,7 +151,7 @@ class NutritionRAGService:
         self,
         food_name: str,
         top_k: int = 3,
-        max_distance: float = 1.5,
+        max_distance: float = 0.4,
     ) -> tuple[str, List[Dict[str, Any]]]:
         """返回营养上下文与可直接展示的引用来源。"""
         results = [

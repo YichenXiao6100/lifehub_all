@@ -124,7 +124,7 @@ class RecipeGraphService:
             for doc, score in results
         ]
 
-    def get_allergen_context(self, food_name: str, top_k: int = 3, max_distance: float = 1.2) -> Dict[str, Any]:
+    def get_allergen_context(self, food_name: str, top_k: int = 3, max_distance: float = 0.4) -> Dict[str, Any]:
         results = [r for r in self.search_recipe(food_name, top_k=top_k) if r.get("distance", float("inf")) <= max_distance]
         if not results:
             return self._empty_allergen_context()
@@ -166,7 +166,7 @@ class RecipeGraphService:
         self,
         food_name: str,
         top_k: int = 3,
-        max_distance: float = 1.2,
+        max_distance: float = 0.4,
     ) -> tuple[str, List[Dict[str, Any]]]:
         """返回菜谱知识图谱上下文与引用来源。"""
         results = [
@@ -212,14 +212,14 @@ class RecipeGraphService:
         parts.append("\n请优先根据上述图谱信息判断潜在过敏原与配料风险。")
         return "\n".join(parts), citations
 
-    def get_hidden_allergens_for_dish(self, food_name: str, max_distance: float = 0.8) -> List[Dict[str, Any]]:
+    def get_hidden_allergens_for_dish(self, food_name: str, max_distance: float = 0.4) -> List[Dict[str, Any]]:
         context = self.get_allergen_context(food_name, top_k=2, max_distance=max_distance)
         return [
             {"code": code, "source_dish": info.get("source_dish", ""), "confidence": info.get("confidence", "medium")}
             for code, info in context.get("hidden_allergens", {}).items()
         ]
 
-    def get_full_allergen_detail(self, food_name: str, max_distance: float = 0.8) -> Dict[str, Any]:
+    def get_full_allergen_detail(self, food_name: str, max_distance: float = 0.4) -> Dict[str, Any]:
         results = self.search_recipe(food_name, top_k=1)
         if not results or results[0].get("distance", float("inf")) > max_distance:
             return self._empty_allergen_detail()
