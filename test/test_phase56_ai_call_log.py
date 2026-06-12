@@ -118,7 +118,7 @@ class TestAiLogPydanticModels:
             id=1,
             user_id=1,
             call_type="food_analysis",
-            model_name="doubao-seed-1-6-251015",
+            model_name="doubao-seed-2-0-pro-260215",
             input_summary="番茄炒蛋",
             output_summary="热量150kcal，蛋白质10.5g",
             success=True,
@@ -181,7 +181,7 @@ class TestAiLogPydanticModels:
                 "menu_recognition": 20
             },
             model_distribution={
-                "doubao-seed-1-6-251015": 50,
+                "doubao-seed-2-0-pro-260215": 50,
                 "qwen-turbo": 50
             },
             recent_7days_count=42
@@ -225,7 +225,7 @@ class TestAiLogService:
             db=mock_db,
             user_id=1,
             call_type="food_analysis",
-            model_name="doubao-seed-1-6-251015",
+            model_name="doubao-seed-2-0-pro-260215",
             input_summary="番茄炒蛋",
             output_summary="热量150kcal",
             success=True,
@@ -241,7 +241,7 @@ class TestAiLogService:
         assert isinstance(added_obj, AiCallLog)
         assert added_obj.user_id == 1
         assert added_obj.call_type == "food_analysis"
-        assert added_obj.model_name == "doubao-seed-1-6-251015"
+        assert added_obj.model_name == "doubao-seed-2-0-pro-260215"
         assert added_obj.input_summary == "番茄炒蛋"
         assert added_obj.success is True
         assert added_obj.latency_ms == 1200
@@ -258,7 +258,7 @@ class TestAiLogService:
             db=mock_db,
             user_id=1,
             call_type="food_analysis",
-            model_name="doubao-seed-1-6-251015",
+            model_name="doubao-seed-2-0-pro-260215",
             input_summary="测试菜品",
             success=False,
             error_message="API调用超时",
@@ -710,7 +710,7 @@ class TestAiServiceIntegration:
             db=mock_db,
             user_id=1,
             call_type="food_analysis",
-            model_name="doubao-seed-1-6-251015",
+            model_name="doubao-seed-2-0-pro-260215",
             input_summary="番茄炒蛋",
             output_summary="calories=150.0, protein=10.5",
             success=True,

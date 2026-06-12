@@ -32,7 +32,7 @@ class AiCallLog(Base):
     model_name = Column(
         String(100),
         nullable=False,
-        comment="模型名称: doubao-seed-1-6-251015/qwen-turbo等"
+        comment="模型名称: doubao-seed-2-0-pro-260215/qwen3.7-max等"
     )
 
     # 输入输出摘要

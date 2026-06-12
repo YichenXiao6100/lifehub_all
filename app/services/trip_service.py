@@ -319,7 +319,6 @@ def generate_trip(db: Session, request: GenerateTripRequest) -> GenerateTripResp
             tool_get_today_intake=_tool_get_today_intake,
             tool_generate_trip_data=_tool_generate_trip_data,
             tool_persist_trip=_tool_persist_trip,
-            legacy_fallback=lambda: _generate_trip_legacy(db, request),
         )
         return response
 

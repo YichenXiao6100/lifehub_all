@@ -427,7 +427,7 @@ class TripAIService():
         _intent_start = time.time()
         try:
             response = Generation.call(
-                model="qwen-turbo",
+                model="qwen-plus",
                 prompt=prompt,
                 result_format='message'
             )
@@ -451,7 +451,7 @@ class TripAIService():
                     _intent_latency = int((time.time() - _intent_start) * 1000)
                     _log_ai_call(
                         call_type="exercise_intent",
-                        model_name="qwen-turbo",
+                        model_name="qwen-plus",
                         input_summary=query,
                         success=True,
                         latency_ms=_intent_latency,
@@ -469,7 +469,7 @@ class TripAIService():
             _intent_latency = int((time.time() - _intent_start) * 1000)
             _log_ai_call(
                 call_type="exercise_intent",
-                model_name="qwen-turbo",
+                model_name="qwen-plus",
                 input_summary=query,
                 success=False,
                 latency_ms=_intent_latency,
@@ -681,7 +681,7 @@ class TripAIService():
         _plan_start = time.time()
         try:
             response = Generation.call(
-                model="qwen-turbo",
+                model="qwen-plus",
                 prompt=prompt,
                 result_format='message'
             )
@@ -716,7 +716,7 @@ class TripAIService():
                     _plan_latency = int((time.time() - _plan_start) * 1000)
                     _log_ai_call(
                         call_type="trip_generation",
-                        model_name="qwen-turbo",
+                        model_name="qwen-plus",
                         input_summary=query[:200] if query else destination,
                         success=True,
                         latency_ms=_plan_latency,
@@ -735,7 +735,7 @@ class TripAIService():
             _plan_latency = int((time.time() - _plan_start) * 1000)
             _log_ai_call(
                 call_type="trip_generation",
-                model_name="qwen-turbo",
+                model_name="qwen-plus",
                 input_summary=query[:200] if query else destination,
                 success=False,
                 latency_ms=_plan_latency,
@@ -743,13 +743,7 @@ class TripAIService():
                 error_message=str(e),
             )
             print(f"生成运动计划失败: {str(e)}")
-            # 返回默认运动计划
-            return self._get_default_exercise_plan(
-                intent,
-                calories_target,
-                user_weight_kg=w_kg,
-                calories_intake=calories_intake,
-            )
+            raise RuntimeError(f"AI生成运动计划失败: {e}") from e
 
     def _fix_date_and_days(self, intent: dict) -> dict:
         """修复日期和天数，处理周末、多天等情况"""

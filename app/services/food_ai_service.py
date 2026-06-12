@@ -76,7 +76,7 @@ class FoodAIService():
         """调用当前 Ark SDK 并返回文本结果，兼容 responses 与 chat.completions 两种接口。"""
         if hasattr(self.ark_client, "responses") and self.ark_client.responses is not None:
             response = self.ark_client.responses.create(
-                model="doubao-seed-1-6-251015",
+                model="doubao-seed-2-0-pro-260215",
                 input=[{"role": "user", "content": content}],
             )
             if hasattr(response, "output") and response.output:
@@ -103,7 +103,7 @@ class FoodAIService():
                 })
 
         response = self.ark_client.chat.completions.create(
-            model="doubao-seed-1-6-251015",
+            model="doubao-seed-2-0-pro-260215",
             messages=[{"role": "user", "content": messages_content}],
         )
         choices = getattr(response, "choices", None) or []
@@ -192,7 +192,7 @@ class FoodAIService():
                 # Phase 56: 记录成功的AI调用
                 _log_ai_call(
                     call_type="food_analysis",
-                    model_name="doubao-seed-1-6-251015",
+                    model_name="doubao-seed-2-0-pro-260215",
                     input_summary=food_name,
                     success=True,
                     latency_ms=latency_ms,
@@ -208,7 +208,7 @@ class FoodAIService():
             # Phase 56: 记录失败的AI调用
             _log_ai_call(
                 call_type="food_analysis",
-                model_name="doubao-seed-1-6-251015",
+                model_name="doubao-seed-2-0-pro-260215",
                 input_summary=food_name,
                 success=False,
                 latency_ms=latency_ms,
@@ -579,7 +579,7 @@ class FoodAIService():
                 # Phase 56: 记录成功的AI调用
                 _log_ai_call(
                     call_type="menu_recognition",
-                    model_name="doubao-seed-1-6-251015",
+                    model_name="doubao-seed-2-0-pro-260215",
                     input_summary="菜单图片识别",
                     success=True,
                     latency_ms=_recog_latency,
@@ -594,7 +594,7 @@ class FoodAIService():
             # Phase 56: 记录失败的AI调用
             _log_ai_call(
                 call_type="menu_recognition",
-                model_name="doubao-seed-1-6-251015",
+                model_name="doubao-seed-2-0-pro-260215",
                 input_summary="菜单图片识别",
                 success=False,
                 latency_ms=_recog_latency,
@@ -719,7 +719,7 @@ class FoodAIService():
                 _bf_latency = int((time.time() - _bf_start) * 1000)
                 _log_ai_call(
                     call_type="food_analysis",
-                    model_name="doubao-seed-1-6-251015",
+                    model_name="doubao-seed-2-0-pro-260215",
                     input_summary="餐前图片特征提取",
                     success=True,
                     latency_ms=_bf_latency,
@@ -735,7 +735,7 @@ class FoodAIService():
             _bf_latency = int((time.time() - _bf_start) * 1000)
             _log_ai_call(
                 call_type="food_analysis",
-                model_name="doubao-seed-1-6-251015",
+                model_name="doubao-seed-2-0-pro-260215",
                 input_summary="餐前图片特征提取",
                 success=False,
                 latency_ms=_bf_latency,
@@ -992,7 +992,7 @@ class FoodAIService():
                 _cmp_latency = int((time.time() - _cmp_start) * 1000)
                 _log_ai_call(
                     call_type="meal_comparison",
-                    model_name="doubao-seed-1-6-251015",
+                    model_name="doubao-seed-2-0-pro-260215",
                     input_summary="餐前餐后对比分析",
                     success=True,
                     latency_ms=_cmp_latency,
@@ -1007,7 +1007,7 @@ class FoodAIService():
             _cmp_latency = int((time.time() - _cmp_start) * 1000)
             _log_ai_call(
                 call_type="meal_comparison",
-                model_name="doubao-seed-1-6-251015",
+                model_name="doubao-seed-2-0-pro-260215",
                 input_summary="餐前餐后对比分析",
                 success=False,
                 latency_ms=_cmp_latency,

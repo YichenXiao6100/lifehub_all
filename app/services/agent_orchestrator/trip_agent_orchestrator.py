@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -21,6 +22,7 @@ class ToolPolicy:
     max_retry: int = 1
     retry_backoff_ms: int = 100
     fail_policy: str = "abort"  # abort | fallback | skip
+    enforce_timeout: bool = False
 
 
 @dataclass
@@ -41,7 +43,7 @@ class TripAgentOrchestrator:
         route_debug: Optional[Callable[[str, str], None]] = None,
         max_steps: int = 8,
         max_tool_calls: int = 12,
-        max_total_latency_ms: int = 15000,
+        max_total_latency_ms: int = 60000,
     ) -> None:
         self.route_debug = route_debug
         self.max_steps = max_steps
@@ -81,8 +83,45 @@ class TripAgentOrchestrator:
         last_error = None
         for attempt in range(1, attempts + 1):
             call_start = time.time()
+            executor = None
             try:
-                data = func(**kwargs)
+                if policy.enforce_timeout and policy.timeout_ms > 0:
+                    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"{tool_name}_timeout")
+                    future = executor.submit(func, **kwargs)
+                    try:
+                        data = future.result(timeout=policy.timeout_ms / 1000.0)
+                    except TimeoutError:
+                        future.cancel()
+                        latency_ms = int((time.time() - call_start) * 1000)
+                        error = f"tool timeout: {tool_name} exceeded {policy.timeout_ms}ms"
+                        trace.append(
+                            {
+                                "tool": tool_name,
+                                "ok": False,
+                                "attempt": attempt,
+                                "latency_ms": latency_ms,
+                                "error": error,
+                                "timeout_ms": policy.timeout_ms,
+                            }
+                        )
+                        return (
+                            ToolResult(
+                                ok=False,
+                                error=error,
+                                meta={
+                                    "attempt": attempt,
+                                    "fail_policy": policy.fail_policy,
+                                    "timed_out": True,
+                                    "latency_ms": latency_ms,
+                                },
+                            ),
+                            tool_calls + 1,
+                        )
+                    finally:
+                        executor.shutdown(wait=False, cancel_futures=True)
+                        executor = None
+                else:
+                    data = func(**kwargs)
                 latency_ms = int((time.time() - call_start) * 1000)
                 result = ToolResult(
                     ok=True,
@@ -112,6 +151,9 @@ class TripAgentOrchestrator:
                 )
                 if attempt < attempts:
                     time.sleep(policy.retry_backoff_ms / 1000.0)
+            finally:
+                if executor is not None:
+                    executor.shutdown(wait=False, cancel_futures=True)
 
         return (
             ToolResult(
@@ -195,7 +237,13 @@ class TripAgentOrchestrator:
                 trace,
                 start_ts,
                 tool_calls,
-                policy=ToolPolicy(timeout_ms=12000, max_retry=1, retry_backoff_ms=150),
+                policy=ToolPolicy(
+                    timeout_ms=45000,
+                    max_retry=0,
+                    retry_backoff_ms=150,
+                    fail_policy="fallback",
+                    enforce_timeout=True,
+                ),
                 query=request.query,
                 preferences=context["preferences"],
                 calories_intake=total_calories_intake,
